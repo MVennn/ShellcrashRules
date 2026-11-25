@@ -49,13 +49,23 @@ start_nft_route() { #nftables-route通用工具
     #过滤局域网设备
     [ "$1" = 'prerouting' ] && {
         [ "$macfilter_type" != "白名单" ] && {
+            # 文件非空不代表有有效条目：只有空行/空格时 MAC/FL_IP 为空，拼出 {} 匿名集合
+            # 会让 nft 语法失败、整条名单 return 规则装不上（2026-11-25 审查 P2-1 / PITFALLS §40）。
             [ -s "$CRASHDIR"/configs/mac ] && {
                 MAC=$(awk '{printf "%s, ",$1}' "$CRASHDIR"/configs/mac)
-                nft add rule inet shellcrash $1 ether saddr {$MAC} return
+                if [ -n "$MAC" ]; then
+                    nft add rule inet shellcrash $1 ether saddr {$MAC} return
+                else
+                    logger "WARN: configs/mac 无有效条目，跳过 MAC 名单直连规则" 2>/dev/null
+                fi
             }
             [ -s "$CRASHDIR"/configs/ip_filter ] && {
                 FL_IP=$(awk '{printf "%s, ",$1}' "$CRASHDIR"/configs/ip_filter)
-                nft add rule inet shellcrash $1 ip saddr {$FL_IP} return
+                if [ -n "$FL_IP" ]; then
+                    nft add rule inet shellcrash $1 ip saddr {$FL_IP} return
+                else
+                    logger "WARN: configs/ip_filter 无有效条目，跳过 IP 名单直连规则" 2>/dev/null
+                fi
             }
             nft add rule inet shellcrash $1 ip saddr != {$HOST_IP} return #仅代理本机局域网网段流量
         }

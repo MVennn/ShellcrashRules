@@ -206,9 +206,9 @@ QIC_RULE='[ "$quic_rj" = '"'"'ON'"'"' -a "$lan_proxy" = true ] && [ "$1" = '"'"'
 if [ -f "$QF" ] && grep -qF 'QUIC_BLOCK_MARKER' "$QF"; then
 	echo "OK: fw_nftables.sh 含 QUIC reject 钩子"
 else
-	# 临时名带 $$：手动跑与 cron 跑撞在一起时，原来两个进程共写 /tmp/fw.fix，
-	# 谁先 mv 谁就把对方那一份（可能是半截）装到设备脚本上。
-	FWFIX=/tmp/fw.fix.$$
+	# 临时文件必须与目标同目录：/tmp 是 tmpfs、目标是 UBIFS overlay，跨设备 mv 不是原子
+	# 操作（2026-11-04 同类事故）。名字带 $$ 防止手动跑与 cron 跑互写。
+	FWFIX="$(dirname "$QF")/.fw_nftables.fix.$$"
 	awk -v r="$QIC_RULE" '/#屏蔽quic/ && !done {
 		print "    #QUIC_BLOCK_MARKER 境外QUIC真正reject（此前仅return，会让HTTP/3带国内出口IP直连逃逸）"
 		print "    " r
@@ -332,13 +332,13 @@ if [ -f "$RCFG" ]; then
 		echo "FAIL: sniffer skip-domain 缺 CDN 域名（Play 下载会超时）"
 		fail=1
 	fi
-	if grep -qF 'OUT.tmp" #ATOMIC_WRITE_MARKER' "$GEN" && grep -qF 'mv -f "$OUT.tmp" "$OUT"' "$GEN"; then
+	if grep -qF 'OUT_TMP" #ATOMIC_WRITE_MARKER' "$GEN" && grep -qF 'mv -f "$OUT_TMP" "$OUT"' "$GEN"; then
 		echo "OK: 生成器为原子写（tmp → 校验 → mv）"
 	else
 		echo "FAIL: 生成器缺少原子写"
 		fail=1
 	fi
-	if grep -qF 'play.googleapis.com,$CL" "$OUT.tmp"' "$GEN"; then
+	if grep -qF 'play.googleapis.com,$CL" "$OUT_TMP"' "$GEN"; then
 		echo "OK: 生成器校验读的是临时文件"
 	else
 		echo "FAIL: 生成器校验读的不是临时文件（会在 mv 前误判退出）"

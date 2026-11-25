@@ -36,6 +36,30 @@ GH="🔗 GitHub 出口"
 AI_GROUP="🤖 人工智能"
 TMP=/tmp/ai-rules-$$.yaml
 
+# 单实例锁：定时任务（auto-update.sh）与人工重跑会同时写同一个 $OUT，固定名临时文件
+# 还会互相截断（2026-11-25 审查 P1-2）。mkdir 是原子操作；被 kill -9 留下的陈旧锁
+# 超过 10 分钟自动接管（与 auto-update.sh / start_legacy_wd.sh 同款判活）。
+LOCKDIR=/tmp/ai-rules-update.lock
+if [ -d "$LOCKDIR" ]; then
+	_now=$(date +%s)
+	_mt=$(date -r "$LOCKDIR" +%s 2>/dev/null || echo "$_now")
+	[ $((_now - _mt)) -gt 600 ] && rm -rf "$LOCKDIR"
+fi
+if ! mkdir "$LOCKDIR" 2>/dev/null; then
+	echo "另一个 ai-rules-update 正在运行（$LOCKDIR 存在），本次跳过"
+	exit 1
+fi
+OUT_TMP=""
+cleanup() {
+	[ -n "$OUT_TMP" ] && [ -f "$OUT_TMP" ] && rm -f "$OUT_TMP"
+	rmdir "$LOCKDIR" 2>/dev/null
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
+
+# 临时文件与 $OUT 同目录：跨文件系统 mv 不是原子操作（PITFALLS 同类项）。
+OUT_TMP=$(mktemp "$OUT.XXXXXX" 2>/dev/null) || OUT_TMP="$OUT.tmp.$$"
+
 uclient-fetch -q -O "$TMP" -T 30 "$SRC" 2>/dev/null
 if [ ! -s "$TMP" ] || ! grep -qF "payload:" "$TMP"; then
 	echo "下载或校验失败，未做任何修改"
@@ -551,51 +575,51 @@ fi
 		if (seen[key]++) next
 	}
 	{ print }
-' > "$OUT.tmp" #ATOMIC_WRITE_MARKER 先写临时文件，校验通过再 mv 覆盖，避免更新被中断时截断 rules.yaml
+' > "$OUT_TMP" #ATOMIC_WRITE_MARKER 先写临时文件，校验通过再 mv 覆盖，避免更新被中断时截断 rules.yaml
 
-n=$(grep -c "^- " "$OUT.tmp")
+n=$(grep -c "^- " "$OUT_TMP")
 rm -f "$TMP"
 if [ "$n" -lt 50 ]; then
-	echo "警告: 规则条数异常($n)，请检查 $OUT.tmp"
+	echo "警告: 规则条数异常($n)，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "opencode.ai,🎯 全球直连" "$OUT.tmp"; then
-	echo "警告: opencode.ai 直连覆盖规则丢失，请检查 $OUT.tmp"
+if ! grep -qF "opencode.ai,🎯 全球直连" "$OUT_TMP"; then
+	echo "警告: opencode.ai 直连覆盖规则丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "workbuddy.ai,🎯 全球直连" "$OUT.tmp"; then
-	echo "警告: workbuddy.ai 直连覆盖规则丢失，请检查 $OUT.tmp"
+if ! grep -qF "workbuddy.ai,🎯 全球直连" "$OUT_TMP"; then
+	echo "警告: workbuddy.ai 直连覆盖规则丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "z.ai,🎯 全球直连" "$OUT.tmp"; then
-	echo "警告: z.ai 直连覆盖规则丢失，请检查 $OUT.tmp"
+if ! grep -qF "z.ai,🎯 全球直连" "$OUT_TMP"; then
+	echo "警告: z.ai 直连覆盖规则丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "bigmodel.cn,🎯 全球直连" "$OUT.tmp"; then
-	echo "警告: bigmodel.cn 直连覆盖规则丢失，请检查 $OUT.tmp"
+if ! grep -qF "bigmodel.cn,🎯 全球直连" "$OUT_TMP"; then
+	echo "警告: bigmodel.cn 直连覆盖规则丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "production.cloudflare.docker.com,📺 大流量" "$OUT.tmp"; then
-	echo "警告: 容器镜像 CDN 的大流量规则丢失，请检查 $OUT.tmp"
+if ! grep -qF "production.cloudflare.docker.com,📺 大流量" "$OUT_TMP"; then
+	echo "警告: 容器镜像 CDN 的大流量规则丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "play.googleapis.com,$CL" "$OUT.tmp"; then
-	echo "警告: Google 出口覆盖规则丢失，请检查 $OUT.tmp"
+if ! grep -qF "play.googleapis.com,$CL" "$OUT_TMP"; then
+	echo "警告: Google 出口覆盖规则丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "googleapis.com,$CL" "$OUT.tmp" || ! grep -qF "bing.com,Ⓜ️ 微软服务" "$OUT.tmp"; then
-	echo "警告: 分类修正层丢失，请检查 $OUT.tmp"
+if ! grep -qF "googleapis.com,$CL" "$OUT_TMP" || ! grep -qF "bing.com,Ⓜ️ 微软服务" "$OUT_TMP"; then
+	echo "警告: 分类修正层丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "DOMAIN-SUFFIX,github.com,$GH" "$OUT.tmp" || ! grep -qF "DOMAIN-SUFFIX,githubusercontent.com,$GH" "$OUT.tmp"; then
-	echo "警告: GitHub 出口覆盖规则丢失（可能被 geosite 同名规则去重掉），请检查 $OUT.tmp"
+if ! grep -qF "DOMAIN-SUFFIX,github.com,$GH" "$OUT_TMP" || ! grep -qF "DOMAIN-SUFFIX,githubusercontent.com,$GH" "$OUT_TMP"; then
+	echo "警告: GitHub 出口覆盖规则丢失（可能被 geosite 同名规则去重掉），请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qF "DOMAIN,dl.google.com,🎯 全球直连" "$OUT.tmp" ||
-   ! grep -qF "DOMAIN-SUFFIX,gvt1.com,$CL" "$OUT.tmp" ||
-   ! grep -qF "DOMAIN-SUFFIX,gvt1-cn.com,🎯 全球直连" "$OUT.tmp" ||
-   ! grep -qF "DOMAIN-SUFFIX,jetbrains.com,🎯 全球直连" "$OUT.tmp"; then
-	echo "警告: 高带宽直连段丢失（可能被上游规则去重），请检查 $OUT.tmp"
+if ! grep -qF "DOMAIN,dl.google.com,🎯 全球直连" "$OUT_TMP" ||
+   ! grep -qF "DOMAIN-SUFFIX,gvt1.com,$CL" "$OUT_TMP" ||
+   ! grep -qF "DOMAIN-SUFFIX,gvt1-cn.com,🎯 全球直连" "$OUT_TMP" ||
+   ! grep -qF "DOMAIN-SUFFIX,jetbrains.com,🎯 全球直连" "$OUT_TMP"; then
+	echo "警告: 高带宽直连段丢失（可能被上游规则去重），请检查 $OUT_TMP"
 	exit 1
 fi
 for r in "DOMAIN-SUFFIX,steamserver.net,DIRECT" \
@@ -616,7 +640,7 @@ for r in "DOMAIN-SUFFIX,steamserver.net,DIRECT" \
          "DOMAIN-SUFFIX,cdn-telegram.org,📺 大流量" \
          "IP-CIDR,91.108.0.0/16,📺 大流量,no-resolve" \
          "IP-CIDR,149.154.160.0/20,📺 大流量,no-resolve"; do
-	if ! grep -qF -- "- $r" "$OUT.tmp"; then
+	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: 大流量段丢失: $r"
 		exit 1
 	fi
@@ -628,7 +652,7 @@ for r in "DOMAIN-SUFFIX,cdn-lfs.huggingface.co,📺 大流量" \
          "DOMAIN-SUFFIX,us.download.nvidia.com,📺 大流量" \
          "DOMAIN-SUFFIX,blzddist1-a.akamaihd.net,🎯 全球直连" \
          "DOMAIN-SUFFIX,repo1.maven.org,📺 大流量"; do
-	if ! grep -qF -- "- $r" "$OUT.tmp"; then
+	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: 大流量补充段丢失: $r"
 		exit 1
 	fi
@@ -638,7 +662,7 @@ for r in "DOMAIN,api.github.com,$GH" \
          "DOMAIN-SUFFIX,githubusercontent.com,$GH" \
          "DOMAIN-SUFFIX,githubassets.com,$GH" \
          "DOMAIN-SUFFIX,githubapp.com,$GH"; do
-	if ! grep -qF -- "- $r" "$OUT.tmp"; then
+	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: GitHub 段丢失: $r"
 		exit 1
 	fi
@@ -652,13 +676,13 @@ for r in "DOMAIN-SUFFIX,api.bilibili.com,🎬 B站解锁" \
          "DOMAIN-SUFFIX,bilibili.com,DIRECT" \
          "DOMAIN-SUFFIX,bilivideo.com,DIRECT" \
          "DOMAIN-SUFFIX,hdslb.com,DIRECT"; do
-	if ! grep -qF -- "- $r" "$OUT.tmp"; then
+	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: B站段丢失: $r"
 		exit 1
 	fi
 done
-if ! grep -qF -- "- DOMAIN-SUFFIX,twimg.com,𝕏 媒体" "$OUT.tmp"; then
-	echo "警告: 𝕏 媒体段丢失，请检查 $OUT.tmp"
+if ! grep -qF -- "- DOMAIN-SUFFIX,twimg.com,𝕏 媒体" "$OUT_TMP"; then
+	echo "警告: 𝕏 媒体段丢失，请检查 $OUT_TMP"
 	exit 1
 fi
 for r in "DOMAIN-SUFFIX,doubleclick.net,🛑 广告拦截" \
@@ -677,7 +701,7 @@ for r in "DOMAIN-SUFFIX,doubleclick.net,🛑 广告拦截" \
          "DOMAIN-SUFFIX,csi.gstatic.com,🛑 广告拦截" \
          "DOMAIN-SUFFIX,collector.githubapp.com,🛑 广告拦截" \
          "DOMAIN-SUFFIX,app-measurement.com,🛑 广告拦截"; do
-	if ! grep -qF -- "- $r" "$OUT.tmp"; then
+	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: Google 广告 carve-out 丢失: $r"
 		exit 1
 	fi
@@ -691,7 +715,7 @@ for r in "DOMAIN-SUFFIX,envato.com,$GOOGLE_GROUP" \
          "DOMAIN,browser-intake-datadoghq.com,$GOOGLE_GROUP" \
          "DOMAIN-SUFFIX,googletagmanager.com,$GOOGLE_GROUP" \
          "DOMAIN-SUFFIX,googletagservices.com,$GOOGLE_GROUP"; do
-	if ! grep -qF -- "- $r" "$OUT.tmp"; then
+	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: 共享 SaaS / GTM 覆盖丢失: $r"
 		exit 1
 	fi
@@ -710,12 +734,12 @@ for r in "DOMAIN-SUFFIX,image.civitai.com,📺 大流量" \
          "DOMAIN-SUFFIX,suno.com,🤖 人工智能" \
          "DOMAIN-SUFFIX,ai.com,🤖 人工智能" \
          "DOMAIN-SUFFIX,ghcr.io,🔗 GitHub 出口"; do
-	if ! grep -qF -- "- $r" "$OUT.tmp"; then
+	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: 2026-10-23 吸收段丢失: $r"
 		exit 1
 	fi
 done
-if ! awk '/^- DOMAIN-SUFFIX,image\.civitai\.com,/{i=NR} /^- DOMAIN-SUFFIX,civitai\.com,/{c=NR} END{exit !(i && c && i<c)}' "$OUT.tmp"; then
+if ! awk '/^- DOMAIN-SUFFIX,image\.civitai\.com,/{i=NR} /^- DOMAIN-SUFFIX,civitai\.com,/{c=NR} END{exit !(i && c && i<c)}' "$OUT_TMP"; then
 	echo "警告: civitai 规则顺序错误（image.* 必须在主站之前）"
 	exit 1
 fi
@@ -728,20 +752,24 @@ for r in "DOMAIN-SUFFIX,stripe.com,🚀 节点选择" \
          "DOMAIN-SUFFIX,cloudflare-dns.com,🚀 节点选择" \
          "DOMAIN-SUFFIX,c.tenor.com,🌍 国外媒体" \
          "DOMAIN-SUFFIX,api.gemai.cc,🤖 人工智能"; do
-	if ! grep -qF -- "- $r" "$OUT.tmp"; then
+	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: 2026-11-12 支付/兜底覆盖丢失: $r"
 		exit 1
 	fi
 done
-if ! awk '/^- DOMAIN-SUFFIX,stripe\.com,/{s=NR} /^- IP-CIDR/{if(!i)i=NR} END{exit !(s && i && s<i)}' "$OUT.tmp"; then
+if ! awk '/^- DOMAIN-SUFFIX,stripe\.com,/{s=NR} /^- IP-CIDR/{if(!i)i=NR} END{exit !(s && i && s<i)}' "$OUT_TMP"; then
 	echo "警告: stripe 覆盖必须排在所有 IP-CIDR 之前（模板 IP-CIDR,34.208.0.0/12,🎥 NETFLIX 会抢走它）"
 	exit 1
 fi
-if ! grep -qF -- "- IP-CIDR,74.125.0.0/16,$CL,no-resolve" "$OUT.tmp" || \
-   ! grep -qF -- "- IP-CIDR,173.194.0.0/16,$CL,no-resolve" "$OUT.tmp"; then
+if ! grep -qF -- "- IP-CIDR,74.125.0.0/16,$CL,no-resolve" "$OUT_TMP" || \
+   ! grep -qF -- "- IP-CIDR,173.194.0.0/16,$CL,no-resolve" "$OUT_TMP"; then
 	echo "警告: Google IP-CIDR 缺少 no-resolve"
 	exit 1
 fi
-mv -f "$OUT.tmp" "$OUT"
+if [ ! -s "$OUT_TMP" ]; then
+	echo "警告: 生成结果为空，未覆盖 $OUT"
+	exit 1
+fi
+mv -f "$OUT_TMP" "$OUT"
 echo "已更新 $n 条 AI/Google/修正规则 -> $OUT"
 echo "重启服务生效: /etc/ShellCrash/start.sh start"
