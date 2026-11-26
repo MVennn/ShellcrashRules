@@ -191,7 +191,7 @@ ssh root@<REPLACE-ROUTER-LAN-IP> 'sh /etc/ShellCrash/ai-api-check.sh'
 
 路由器侧统一：
 
-```
+```text
 /root/backup/pre-<主题>-<YYYYMMDD-HHMMSS>/
 ```
 
@@ -259,7 +259,7 @@ ssh root@<REPLACE-ROUTER-LAN-IP> 'sh /etc/ShellCrash/ai-api-check.sh'
 
 每次改动在 [CHANGELOG.md](../CHANGELOG.md) 的对应版本段里加一段：
 
-```
+```text
 ### 本次作废
 - <文件/规则/巡检段> —— 因为 <根因> 已修，保留会造成 <具体后果>
 ```

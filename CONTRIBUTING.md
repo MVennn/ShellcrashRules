@@ -12,7 +12,7 @@ ShellCrash / mihomo 本体、路由器系统运维、控制台与 AI 接入各�
 - **域名走错路 / 规则没命中 / 自检报红** → 用「问题反馈（Bug）」模板。
   请务必带上 **`ai-api-check.sh` 的完整输出**、实际与期望走向、ShellCrash / mihomo 版本：
 
-  ```sh
+  ```bash
   ssh root@<路由器> 'sh /etc/ShellCrash/ai-api-check.sh; echo "exit=$?"'
   ```
 
@@ -29,7 +29,7 @@ ShellCrash / mihomo 本体、路由器系统运维、控制台与 AI 接入各�
    用 `<REDACTED-...>` 或示例值，规则见 [docs/SECRETS.md](docs/SECRETS.md)。
 3. 提交前至少跑过：
 
-   ```sh
+   ```bash
    python3 tools/check-docs.py
    python3 tools/check-secrets.py
    python3 tools/check-vault-not-staged.py --all
@@ -56,6 +56,10 @@ ShellCrash / mihomo 本体、路由器系统运维、控制台与 AI 接入各�
 | 每条规则只在一篇文档里定义，别处只留链接 | [docs/DOC-RULES.md](docs/DOC-RULES.md) |
 | 版本号只在发版时进位，规则按对象拆行 | [docs/VERSIONING.md](docs/VERSIONING.md) |
 | 用户可感知的改动要进 [CHANGELOG.md](CHANGELOG.md) | [docs/MAINTENANCE.md](docs/MAINTENANCE.md) |
+
+## 提交信息与 Git 约定
+
+Conventional Commits（`type(scope): subject`，按对象拆行）；tag 用 `vMAJOR.MINOR.PATCH`，只在发版时创建；分支与 release 步骤见跨仓 [GIT-WORKFLOW.md](../docs/GIT-WORKFLOW.md)。
 
 ## 免责声明
 

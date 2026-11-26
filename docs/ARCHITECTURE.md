@@ -9,7 +9,7 @@
 
 ### 1.1 全链路
 
-```
+```bash
 机场订阅
    │  ShellCrash 订阅转换（server_link=2 → api.v1.mk；rule_link=1 → ACL4SSR 全能优化版）
    │  ※ provider_temp_clash 是死设置，改它没用
@@ -212,7 +212,7 @@ config/starts/clash_modify.sh :: modify_yaml()   ← 合并链路入口（本仓
 | `profile.store-selected` | `true` | `config/yamls/user.yaml` | **必须有**：干净出口组成员会随订阅变化，没它重启后被重置成第一个成员（实测恰是那条不稳定的订阅入口） |
 | `tolerance` | `50` | `config/yamls/proxy-groups.yaml`（🤖 AI接口） | 延迟差 < 50ms 不换节点 → 出口 IP 稳定 |
 | `exclude-filter` | 含 `香港\|HK\|Hong Kong\|公共` | `config/yamls/proxy-groups.yaml` | 排除香港出口（OpenAI 上游会返回 `unsupported_country_region_territory`）与公开节点（陌生人的出口不可用于 AI 流量） |
-| 🤖 AI网页 类型 | `select` + `filter: (印度\|India\|IN\|台湾-优化3\|新加坡\|HY2)` | `config/yamls/proxy-groups.yaml` | **不能用 url-test** —— 按延迟会漂到被 Google 判为 CN 的节点；`exclude-filter` 排除香港与公共节点 |
+| 🤖 AI网页 类型 | `select` + `filter` 见 `config/yamls/proxy-groups.yaml:47`（`IN` 带词边界，避免命中 `BERLIN`/`FINLAND`/`SINGAPORE`） | `config/yamls/proxy-groups.yaml` | **不能用 url-test** —— 按延迟会漂到被 Google 判为 CN 的节点；`exclude-filter` 排除香港与公共节点 |
 | 🤖 干净出口 | `select` + 印度/台湾-优化3/新加坡/HY2 过滤 | `config/yamls/proxy-groups.yaml` | 唯一经 Google 侧 `cc` 实测判为非 CN 的稳定出口；`exclude-filter` 排除香港与公共节点 |
 | 🎬 B站解锁 | `select` + `filter: (香港WAP\|台湾-优化3\|日本-优化\|新加坡-优化3)` | `config/yamls/proxy-groups.yaml` | B站 API 域（`api/app/cm.bilibili.com`、`biliapi.com/.net`）的出口，规则见 `rules.yaml` J 段。**HY2 池到大陆方向不通**（香港/韩国能连 gstatic，但百度/知乎/B站 TLS EOF/超时；日本/新加坡节点本身超时）；实测 vmess 的香港WAP/台湾-优化3/日本-优化/新加坡-优化3 在 B站 `x/web-interface/zone` 分别显示对应地区，默认 `🇭🇰 香港WAP-优化`。CDN（bilivideo/hdslb/biliimg/acgvideo）规则用字面 `DIRECT`（`respect-rules` 的 DNS 才走 `direct-nameserver`），由 `clash_modify.sh` 单独指定上游 DNS；设备侧 `ipv6_dns=OFF`（Akamai IPv6 实测 22 KB/s），视频不占机场流量。MCDN/PCDN 域（`*.mcdn.bilivideo.cn`、`*.edge.mountaintoys.cn`）在生成的 `hosts:` 里指到 `127.0.0.1`，避免播放器踩到 6–11 KB/s 的劣化 P2P 节点。属地按请求源 IP 判定，没有独立检测接口；评论接口是 `cm.bilibili.com`，只加 `api` 不够 |
 | 🛟 主备自动 | `fallback`：`♻️ 自动选择` → `🆓 公共备用` | `config/yamls/proxy-groups.yaml` | `🚀 节点选择` 的默认项；机场节点正常时走 `♻️ 自动选择`，机场全挂时自动落到公共备用。**不放 DIRECT**，避免两边都挂时静默直连泄露真实 IP |

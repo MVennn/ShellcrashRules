@@ -1,4 +1,6 @@
 # 凭据与安全须知
+> 占位符语义（`<REDACTED-…>` / `<REPLACE-…>` / `<YOUR-…>`）与豁免统一见跨仓文档 `F:/Project/docs/PLACEHOLDERS.md`（在本仓库外，故意不写成仓内相对链接）。
+
 
 > **一句话**：本仓涉及哪些凭据、分别从哪里读、换设备或公开 Fork 前怎么处理 ——
 > 本篇**只写位置与读取方式，不写任何值**。
@@ -41,7 +43,7 @@
   去请求、再收到一个含义不明的 401。
 - **连接地址**：`MIHOMO_HOST` / `MIHOMO_PORT` / `MIHOMO_API` 可覆盖。
 
-```sh
+```bash
 export MIHOMO_SECRET="$(ssh root@"$ROUTER_IP" \
   'grep -m1 "^secret=" /etc/ShellCrash/configs/ShellCrash.cfg | cut -d= -f2- | tr -d "\x27\x22"')"
 ```
@@ -50,7 +52,7 @@ export MIHOMO_SECRET="$(ssh root@"$ROUTER_IP" \
 
 **仓库里没有节点凭据，只有模板。** 克隆本仓后要自己重建：
 
-```sh
+```bash
 cp config/yamls/proxies.example.yaml config/yamls/proxies.yaml
 # 然后把 <YOUR-NODE-SERVER> / <YOUR-WS-HOST> / <REPLACE-VMESS-UUID>
 # 换成你自己的订阅入口与 UUID
@@ -75,7 +77,7 @@ cp config/yamls/proxies.example.yaml config/yamls/proxies.yaml
 
 ## 4. 公开 Fork 前的检查清单
 
-```sh
+```bash
 # 1) 确认没有把凭据文件带进去
 git ls-files | grep -Ei 'proxies\.yaml$|proxies\.json$|subscription'
 
@@ -120,7 +122,7 @@ python tools/check-secrets.py
 
 ---
 
-# 推送前脱敏规则（通用）
+## 推送前脱敏规则（通用）
 
 > **一句话**：推送前跑一次 `python tools/check-secrets.py`；它拦的是三类东西 ——
 > 可用凭据、本机用户目录、真实邮箱。规则对 8 个仓完全一致，一处改全局同步。
@@ -197,7 +199,7 @@ python tools/check-secrets.py
 
 ## 5. 推送前怎么做
 
-```sh
+```bash
 # 1) 扫已跟踪文件（CI 跑的就是这个，退出码 0 才能推）
 python tools/check-secrets.py
 

@@ -4,7 +4,7 @@
 
 ## 目录结构
 
-```
+```bash
 ShellcrashRules/
 ├── README.md               门面
 ├── CHANGELOG.md            变更记录（追加式，含版本号）
@@ -66,6 +66,51 @@ ShellcrashRules/
 | `tools/latency/archive/**` | **不部署** | 无（早期探测残留，已归档） | 归档件，保留备查 |
 | `tools/public-nodes/screen.py` + `run-daily.cmd` | **不部署（PC 侧）** | 手动或 Windows 计划任务 `ShellcrashRules-PublicNodes`（每天 11:00，`/IT` 交互式登录会话；`StartWhenAvailable=True` 开机/唤醒后补跑） | 删计划任务 + 删文件；节点回滚用路由器上的 `proxies.yaml.bak-public-screen-*` |
 | `tools/public-nodes/evaluate.py` + `uri_parse.py` | **不部署（PC 侧）** | 手动：对比多个公开节点源（Clash YAML / V2Ray URI） | 删文件即可 |
+
+## 部署后必须加执行位
+
+仓内 `.sh` 的 git mode 全是 `100644`（没有执行位），设备侧却是 `[ -x ]` 判断后才执行：
+`starts/clash_modify.sh` 的 `run_hook` 对没有执行位的脚本直接返回（2026-11-25 起会打一行
+`警告：钩子 xxx.sh 存在但没有执行位，已跳过`，更早的版本完全静默）。
+**照映射表拷完必须补 `chmod +x`**，否则配置生成期的钩子全部不生效，而 `test_yaml` 照样通过。
+
+需要执行位的路由器侧文件：
+
+```bash
+cd /etc/ShellCrash
+chmod +x \
+  starts/clash_modify.sh starts/sub-sync.sh starts/fw_nftables.sh starts/start_legacy_wd.sh \
+  rules-mid.sh rules-cnip.sh rules-porn.sh reorder-groups.sh \
+  ai-rules-update.sh auto-update.sh post-sc-update.sh \
+  ai-api-check.sh daily-ai-check.sh health-snapshot.sh
+chmod +x /etc/quicguard-sync.sh
+# memgate.sh 来自 AX3000TOpenwrt 仓（见上表），同样要 +x
+chmod +x /etc/ShellCrash/memgate.sh
+```
+
+图省事也可以一次补齐整个目录（ShellCrash 自带的 `libs/*.sh` 是 source 用的，加执行位无害）：
+
+```bash
+find /etc/ShellCrash -maxdepth 2 -name '*.sh' -exec chmod +x {} \;
+```
+
+自查（输出为空 = 全部就位）：
+
+```bash
+find /etc/ShellCrash -maxdepth 2 -name '*.sh' ! -perm -0100
+```
+
+`tools/` 与 `config/archive/` 下的脚本是 PC 侧 / 归档件，不部署，不需要这一步。
+
+**告警去哪看**：`run_hook` 的告警走 `logger`，真机上落 syslog，**不会出现在 stdout/stderr**。
+盯控制台看不到任何东西，部署后要这样确认：
+
+```bash
+logread | grep 钩子
+```
+
+输出里应有 `警告：钩子 xxx.sh 存在但没有执行位` 或 `退出码 N，配置可能不完整`。
+2026-11-25 之前这个分支是静默 `return 0`，所以旧版本漏加执行位时连 syslog 都没有痕迹。
 
 > **通用工具不在本仓**：规则审计、mihomo 控制面诊断、站点可达性专项
 > （`mihomo/` 与 `cdn/` 两个目录）都在 **`OpenwrtOpsToolkit` 仓**（公开）——

@@ -366,7 +366,7 @@ ssh root@<REPLACE-ROUTER-LAN-IP> "grep -n 'rules-cnip\|rules-dedup' /etc/ShellCr
 
 **排查步骤**（只读）：
 
-```sh
+```bash
 ssh root@<REPLACE-ROUTER-LAN-IP> 'ls -l /etc/ShellCrash/CrashCore.* /tmp/ShellCrash/CrashCore'
 ssh root@<REPLACE-ROUTER-LAN-IP> 'grep -n CrashCore /etc/ShellCrash/post-sc-update.sh | tail -8'
 ```

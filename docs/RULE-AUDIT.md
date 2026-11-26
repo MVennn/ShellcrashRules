@@ -191,7 +191,7 @@
 
 ### 4.2 目标顺序
 
-```
+```text
 1. LAN / local / 私有地址            → DIRECT
 2. 广告 / 追踪                        → REJECT
 3. 硬覆盖：AI API、Google Play/更新/FCM、Bing/Copilot、OneDrive、CN 例外
@@ -291,7 +291,7 @@
 
 **做法**：在服务组之后、ProxyMedia 之前插入一行：
 
-```
+```text
  - RULE-SET,cn,🎯 全球直连
 ```
 

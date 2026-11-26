@@ -517,7 +517,7 @@ mihomo `/connections` 显示连接**确实进了 mihomo**，链路正常，DNS �
 
 **解法**：
 
-```sh
+```bash
 # 从设备上取 secret 并导出（值不落盘、不进仓库）
 export MIHOMO_SECRET="$(ssh root@<REPLACE-ROUTER-LAN-IP> 'grep -m1 "^secret=" /etc/ShellCrash/configs/ShellCrash.cfg | cut -d= -f2- | tr -d "\x27\x22"')"
 ```
@@ -563,7 +563,7 @@ export MIHOMO_SECRET="$(ssh root@<REPLACE-ROUTER-LAN-IP> 'grep -m1 "^secret=" /e
 
 **解法**：**不要做往返**。直接用 awk 的字节表把 `%XX` 解成原始字节输出：
 
-```sh
+```bash
 printf '%s' "$1" | awk '
 function hexval(c) { return index("0123456789abcdef", tolower(c)) - 1 }
 BEGIN { for (i = 0; i < 256; i++) ord[sprintf("%c", i)] = i }
