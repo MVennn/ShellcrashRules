@@ -11,6 +11,18 @@
 
 ## [未发布]
 
+### 优化 heapguard 阈值消除低内存误报（2026-12-01）
+
+- 设备 configs/heapguard.conf 的 HG_THRESHOLD_MB 从 30 调到 18：历史 71 次 strike、4 次受控重启全是阈值贴着 21–37MB 日常波动底噪的误报（CrashCore RSS 稳定 71MB 无泄漏、有 zram 118MB 兜底、dmesg 无 OOM）。
+- 只改配置一行，heap-guard.sh 脚本与进程均不动；改前备份 .bak-20261201-113205，可回滚。
+- 验证：sh -n exit code: 0，实际执行 heap-guard.sh exit code: 0，CrashCore pid=8156 稳定。
+
+### 修复 sub-sync.sh 端点快照过期导致的同名节点重复（2026-12-01）
+
+- 修复 `config/starts/sub-sync.sh`：机场轮换 server 后，转换后基准（yamls/config.yaml）与订阅端点快照不一致，同名节点被误判「待补」，加国旗后写进 SUB-SYNC 与基准同名 → mihomo 报 `proxy ... is the duplicate name` 拒载；2026-12-01 heapguard 低内存受控重启就栽在这里，90s 未见新进程进入冷却。
+- 在补国旗前缀后按「最终名」去重：去重集合初始装入基准已有名字，再排除待补节点之间同名；重复份丢弃并 WARN，真新节点照常保留；临时文件纳入 trap 清理。
+- 验证：git bash（GNU Awk 5.3.2）跑独立去重块，同名两份 → DUP_N=1 保留一份、真新节点保留，exit code: 0；全脚本 `sh -n` 语法 exit code: 0。
+
 ### 订阅更新与规则适配（2026-11-16）
 
 - 在路由器（OpenWrt 6.12 / ShellCrash 1.9.5beta3）跑 auto-update.sh 更新机场订阅：ai-rules-update OK、hotupdate OK、rc=0，核心存活。
