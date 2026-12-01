@@ -52,7 +52,7 @@ CURL=/usr/bin/curl
 # 跨设备 mv 是「复制 + 删除」而非原子 rename —— 断电时目标可能只剩半截
 # （2026-11-04 筛节点写入途中硬复位，proxies.yaml 就这样变成空文件）。
 TMP="${TARGET%/*}/.subsync.$$"
-trap 'rm -f "$TMP".raw "$TMP".have "$TMP".all "$TMP".nodes "$TMP".new "$TMP".eps "$TMP".counts' EXIT
+trap 'rm -f "$TMP".raw "$TMP".have "$TMP".all "$TMP".nodes "$TMP".new "$TMP".eps "$TMP".counts "$TMP".dedup "$TMP".dups' EXIT
 
 # 转换后配置是「已有什么」的基准；读不到就宁可不动
 if [ ! -s "$CONVERTED" ]; then
@@ -151,6 +151,41 @@ if [ "$N" -gt 0 ]; then
            -e 's/^- {name: 香港/- {name: 🇭🇰 香港/' \
            -e 's/^- {name: 韩国/- {name: 🇰🇷 韩国/' \
            "$TMP.nodes"
+fi
+
+# 补国旗后按最终名去重：mihomo 用 name 作节点唯一标识，同名 proxy 会被拒载。
+# 端点快照可能过期（机场轮换 server）：基准里已有的「🇯🇵 日本-优化」换了端点，
+# 订阅同名节点端点命不中过期快照 → 被误判待补 → 加国旗后写进 SUB-SYNC，
+# 与基准里的同名节点一起被 mihomo 拒载（2026-12-01 受控重启失败即此）。
+# 去重集合初始装入基准已有名字（$TMP.have），再加国旗后的最终名——
+# 既排除与基准撞名，也排除待补节点之间撞名；转换器真丢的节点名字不在基准，照常保留。
+DEDUP_TMP="$TMP.dedup"
+awk -v have="$TMP.have" -v dups="$TMP.dups" '
+BEGIN {
+    while ((getline l < have) > 0) seen[l] = 1
+    close(have)
+}
+/^- \{name: / {
+    name = $0
+    sub(/^- \{name: /, "", name)
+    sub(/,.*$/, "", name)
+    if (name in seen) { dup++; next }
+    seen[name] = 1
+}
+{ print }
+END { print dup + 0 > dups }
+' "$TMP.nodes" > "$DEDUP_TMP"
+if [ -f "$TMP.dups" ]; then
+    read DUP_N < "$TMP.dups" 2>/dev/null || DUP_N=0
+else
+    DUP_N=0
+fi
+if [ "$DUP_N" -gt 0 ]; then
+    mv -f "$DEDUP_TMP" "$TMP.nodes"
+    log "WARN: 补国旗后去掉 $DUP_N 个同名 proxy（端点快照不同步导致重复补齐）"
+    N=$(wc -l < "$TMP.nodes")
+else
+    rm -f "$DEDUP_TMP"
 fi
 
 # 重建 proxies.yaml：块之外的内容原样保留。
