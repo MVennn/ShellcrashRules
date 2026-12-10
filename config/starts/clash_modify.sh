@@ -302,6 +302,8 @@ modify_yaml() {
     run_hook "$CRASHDIR"/rules-mid.sh "$TMPDIR"/config.yaml
     run_hook "$CRASHDIR"/rules-cnip.sh "$TMPDIR"/config.yaml
     run_hook "$CRASHDIR"/reorder-groups.sh "$TMPDIR"/config.yaml
+    # 2026-12-10 规则段线性裁剪：删完全重复 / 同目标冗余 / 永久遮蔽 / PROCESS-NAME 死规则（零行为变化）
+    run_hook "$CRASHDIR"/rules-prune.sh "$TMPDIR"/config.yaml
     test_yaml
     finalize_clash_yaml
 }
