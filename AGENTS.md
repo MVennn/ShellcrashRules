@@ -33,7 +33,7 @@
 ## 5. 验证
 
 - 改文档跑 `python tools/check-docs.py`；改配置/脚本跑 `check-secrets.py` 与 `check-vault-not-staged.py`。
-- 规则改动看 `docs/RULE-AUDIT.md` 的审计口径；站点行为实测结论在记忆 `infra-site-quirks`。
+- 规则改动看 `docs/RULE-AUDIT.md` 的审计口径；站点行为实测结论在 `docs/PITFALLS.md` 第 29、30 条（旧记忆 `infra-site-quirks` 已分流，勿再引用）。
 - 节点/出口结论别写死：机场节点会变，存活率只有 1.5–5%。
 
 ## 6. 边界
