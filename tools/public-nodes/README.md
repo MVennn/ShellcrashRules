@@ -50,7 +50,7 @@ python tools/public-nodes/screen.py
 python tools/public-nodes/screen.py --max-new 200 --max-keep 16 --batch-size 45 --settle 25
 ```
 
-- `--batch-size`：每批加载多少条。路由器内存有限，默认 50，别轻易超过 60。
+- `--batch-size`：每批加载多少条。路由器内存有限，默认 50；每日任务 `run-daily.cmd` 固定 `--max-new 200 --batch-size 200`。2026-12-16 实测单批 128 条与满批 200 条（5/200 存活、84 秒、无 OOM）均通过；预检的 `CrashCore -t` 子进程固定占约 44MB（与配置或批大小无关），与生产核并存时 MemAvailable 可短时跌到 6–7MB（1–2 秒，未 OOM）。手工跑时别轻易超过 60。
 - `--settle`：重启后等健康检查的秒数，默认 25。
 - `--max-new`：单轮最多测多少条新节点，默认 200。
 - `--max-keep`：最终最多保留多少条存活节点，默认 16。
@@ -63,6 +63,14 @@ python tools/public-nodes/screen.py --max-new 200 --max-keep 16 --batch-size 45 
 `bulk-guard` 会在测试批次之间按临时节点编号钉点。每批重启后还会清空
 `/tmp/ShellCrash/.bulk_guard_speed` 与 `.bulk_guard_tried`，因为正式节点的编号
 每轮都会重排，旧测速缓存不能跨轮复用。
+
+重启默认走**预检配置直启**：`screen.py` 把预检通过的完整运行时配置上传为
+`/tmp/public-nodes-fast-runtime.yaml`，临时替换 `/etc/ShellCrash/yamls/config.yaml` 后
+用 `disoverride=1 sh /etc/ShellCrash/start.sh restart` 启动（`bfstart.sh` 在
+`disoverride=1` 时直接链接预置配置，省掉约 20 秒的 yaml 重建与 hooks）；mihomo API
+就绪后立即把 `/tmp/ShellCrash/config.yaml` 换成内容相同的真实文件并还原
+`yamls/config.yaml`。快速路径异常或 60 秒未就绪会自动回退原完整 `start.sh restart`，脚本对 HUP/INT/TERM 也走 exit → EXIT trap 还原。
+2026-12-16 实测单次重启的代理空窗从约 28–30 秒降到约 7–9 秒；同时实测了 3 秒超时副本（exit 6、api timeout、yaml 还原）与强杀 SSH 1.5 秒（yaml 恢复、runtime 归一、core/API/nft 正常）。
 
 ## 写入安全（2026-11-04）
 
@@ -175,7 +183,7 @@ ssh root@10.0.0.1 'ln -sf /etc/ShellCrash/CrashCore.upx /tmp/ShellCrash/CrashCor
 
 ## 定时任务（Windows）
 
-已注册 `ShellcrashRules-PublicNodes`：每天 11:00 跑一次增量（原 05:10，2026-11-06 起改；见 `docs/release-notes/0.6.0.md`）。
+已注册 `ShellcrashRules-PublicNodes`：每天 04:30 跑一次增量（2026-12-15 起从 11:00 改到 04:30，避开白天手机使用时段；此前 2026-11-06–12-14 为 11:00，原 05:10，见 `docs/release-notes/0.6.0.md`）。每日任务带 `--max-new 200 --batch-size 200`，单批测试 + 终写共 2 次重启（2026-12-16 起）。计划任务入口已于 2026-12-16 用 Start-ScheduledTask 实跑一次（LastTaskResult 0、88 秒、两次快速重启、收尾自检通过）。
 任务动作是 `pythonw.exe "tools\public-nodes\run-daily-hidden.pyw"`（工作目录为仓库根）——
 `run-daily-hidden.pyw` 用 `CREATE_NO_WINDOW` 转调 `run-daily.cmd`，不会弹出控制台窗口；
 **任务本体仍是 `run-daily.cmd`**（日志轮转 / UTF-8 / python 调用只在它里面维护）。
@@ -187,7 +195,7 @@ schtasks /Run /TN "ShellcrashRules-PublicNodes"     :: 手动触发
 
 「全自动」的四个关键设置（用 PowerShell 配的，不是默认值）：
 
-- `StartWhenAvailable = True` —— 11:00 时机器关机/休眠，下次开机或唤醒后补跑；
+- `StartWhenAvailable = True` —— 04:30 时机器关机/休眠，下次开机或唤醒后补跑；
 - `DisallowStartIfOnBatteries = False` —— 电池供电也跑；
 - `RestartCount = 2 / RestartInterval = 10min` —— 失败自动重试两次；
 - `ExecutionTimeLimit = 1h` —— 卡死会被终止，不会挡住第二天的运行。
@@ -198,7 +206,7 @@ schtasks /Run /TN "ShellcrashRules-PublicNodes"     :: 手动触发
 cd /d <仓库根>
 schtasks /Create /TN "ShellcrashRules-PublicNodes" ^
   /TR "\"<pythonw.exe 的绝对路径>\" \"%CD%\tools\public-nodes\run-daily-hidden.pyw\"" ^
-  /SC DAILY /ST 11:00 /IT /F
+  /SC DAILY /ST 04:30 /IT /F
 ```
 
 > 直接用 `run-daily.cmd` 也能跑，但会闪一个控制台窗口；用 `pythonw.exe` 包一层才是
@@ -223,7 +231,7 @@ Set-ScheduledTask -TaskName 'ShellcrashRules-PublicNodes' -Settings $t.Settings
 schtasks /Delete /TN "ShellcrashRules-PublicNodes" /F
 ```
 
-> 计划任务以 `/IT` 注册，仅在交互式登录会话中运行；11:00 时若机器关机/休眠，`StartWhenAvailable = True` 会在下次开机/唤醒后补跑（与上文设置一致）。
+> 计划任务以 `/IT` 注册，仅在交互式登录会话中运行；04:30 时若机器关机/休眠，`StartWhenAvailable = True` 会在下次开机/唤醒后补跑（与上文设置一致）。
 > 手动补跑可执行 `run-daily.cmd`、`schtasks /Run /TN "ShellcrashRules-PublicNodes"` 或 `python tools/public-nodes/screen.py`。
 > 不要并发跑两个实例（会同时改路由器的 `proxies.yaml`）。
 

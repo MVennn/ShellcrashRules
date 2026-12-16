@@ -11,6 +11,23 @@
 
 ## [未发布]
 
+### 公共节点筛选快速重启：复用预检运行配置，重启空窗 30 秒→7–9 秒（2026-12-16）
+
+- `tools/public-nodes/screen.py`：新增 `render_runtime_with_block` 与 `restart_core(..., runtime_full=...)` 快路径。批次测试与终写重启都把预检过的完整 runtime 上传后临时替换 `/etc/ShellCrash/yamls/config.yaml`，以 `disoverride=1 sh start.sh restart` 启动（绕过 `bfstart.sh` 约 20 秒的 yaml 重建与 hooks），mihomo API 就绪后把 `/tmp/ShellCrash/config.yaml` 归一为真实文件并恢复 yamls 原文件；失败或 60 秒超时自动回退原完整重启。
+- 实测（2026-12-16 12:03–12:04）：两次快速重启分别 12:03:33→12:03:41、12:04:13→12:04:22 就绪（约 8–9 秒；上午正常重启约 28–33 秒）。ShellCrash.log「即将关闭→已启动」11:14 为 35 秒、12:03 为 15 秒（含固定 5 秒日志延迟）。跑后 `/etc/ShellCrash/yamls/config.yaml` 哈希与跑前一致（4e362af3…）、看门狗已恢复、`disoverride` 未写入配置。
+- 第一版上传脚本因 Windows `ssh()` 的 stdin 文本模式把换行转成 CRLF 使 `sh` 语法出错，已加 `tr -d '\015'` 归一；该轮也实测了失败自动回退完整重启（45 条候选照常完成）。
+- 同步 `tools/public-nodes/README.md` 的运行说明。
+- 2026-12-16 12:07–12:09 满批实测：`--batch-size 200` 单批 200 条（新节点 827 中取 200），存活 5/200，12:07:45–12:09:09 共 84 秒；测试/终写/还原 3 次快速重启；1 秒内存采样 MemAvailable 最低 6588 kB（低谷来自预检 `CrashCore -t`，其 RSS 约 44 MB、与配置/批大小无关，GOMEMLIMIT 无效），无 OOM；跑完自动还原原 5 节点配置。
+- 快重启脚本加 `trap 'exit 1' HUP INT TERM`；实测 3 秒超时副本：exit 6、stderr「api timeout」、`yamls/config.yaml` md5 还原、core/9999 正常；强杀 SSH 1.5 秒：yamls 自动恢复、runtime 归一为普通文件且与上传 runtime 一致、core/API/nft 正常。
+- 计划任务真实入口实跑：`Start-ScheduledTask` 触发 → LastTaskResult 0、88 秒、task.log 两次「快速重启完成」、存活 6/27、最终保留 5、收尾自检通过。
+- 同步 `tools/public-nodes/README.md` 的 `--batch-size` 与快重启说明。
+
+### 公共节点每日筛选改为单批 200 条，减少重启波动（2026-12-16）
+
+- `tools/public-nodes/run-daily.cmd` 给 `screen.py` 加 `--max-new 200 --batch-size 200`：原先每日最多 200 条按 50 条拆 4 批，加终写共 5 次 ShellCrash 重启（2026-12-16 09:55–09:58 实测 4 批 + 终写，每次 stop→API 就绪约 28 秒，期间防火墙/代理被撤）；改后 1 批测试 + 终写 = 2 次重启。
+- 验证（2026-12-16 11:13–11:14）：`python tools/public-nodes/screen.py --max-new 200 --batch-size 200` 单批实跑 128 条（当时 test_list=128），11:13:29–11:14:42 完成、存活 8/128；1 秒采样 MemAvailable 最低 26668 kB，dmesg 无 OOM，CrashCore 正常。
+- 同步 `tools/public-nodes/README.md` 的 `--batch-size` 说明与定时任务说明。
+
 ### 优化 heapguard 阈值消除低内存误报（2026-12-01）
 
 - 设备 configs/heapguard.conf 的 HG_THRESHOLD_MB 从 30 调到 18：历史 71 次 strike、4 次受控重启全是阈值贴着 21–37MB 日常波动底噪的误报（CrashCore RSS 稳定 71MB 无泄漏、有 zram 118MB 兜底、dmesg 无 OOM）。
