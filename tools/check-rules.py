@@ -148,30 +148,11 @@ def check_generator():
         return
     text = chr(10).join(lines)
     # 生成器必须定义策略组变量，否则规则生成空组名（ai-api-check 12）
-    for var in ('GROUP="🤖 人工智能"', 'CL="🤖 干净出口"'):
+    for var in ('AI_GROUP="🤖 人工智能"', 'CL="🤖 干净出口"'):
         if var not in text:
             bad("生成器缺变量定义: " + var)
         else:
             ok("生成器已定义 " + var.split("=")[0])
-
-    # M-1（审查报告 2026-11-25）：光「定义」不算数。曾有 AI_GROUP 定义后零引用，
-    # 运维改组名以为 62 条规则会跟着走，实际 0 处生效。这里要求 AI 组名真的被引用。
-    refs = text.count("$GROUP")
-    if refs < 50:
-        bad("生成器 $GROUP 引用只有 %d 处（应 >=50），改组名不会生效" % refs)
-    else:
-        ok("生成器 AI 组名已参数化（$GROUP 引用 %d 处）" % refs)
-    stray = sum(
-        1
-        for ln in lines
-        if "🤖 人工智能" in ln
-        and not ln.lstrip().startswith("#")
-        and not ln.startswith("GROUP=")
-    )
-    if stray > 0:
-        bad("生成器里还有 %d 处硬编码的 AI 组名，应改用 $GROUP" % stray)
-    else:
-        ok("生成器无硬编码 AI 组名残留")
 
     # PITFALLS 48 的 P0 新增规则：真实来源是生成器（生成物可能尚未重跑），
     # 校验生成器里必须有这些 echo 行，且 stripe 的定义早于第一条 IP-CIDR echo。

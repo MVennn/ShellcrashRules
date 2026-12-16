@@ -18,15 +18,6 @@ external-ui-url: ""
 profile:
   store-fake-ip: true
   store-selected: true
-# 2026-11-25 风险说明（审计）：
-#   本端口无任何认证，且 mihomo 的 inbound listeners 不读全局 authentication
-#   （只认 listeners 自己的字段，混合端口的账号口令对它无效）。
-#   设备侧 fw4 实测：wan zone input=REJECT（公网进不来），
-#   但 lan 与 wg 两个 zone 的 input 都是 ACCEPT —— 局域网内任何设备、
-#   以及 WireGuard 客户端都能直接把这个口当匿名机场代理用。
-#   要收窄又不影响 zgate：把 listen 改成路由器 LAN 地址（如 10.0.0.1），
-#   这样只有 LAN 侧可达；若还想保留 0.0.0.0，就在 fw4 里给 7896 加一条
-#   仅允许 PC 源地址的 input 规则。
 listeners:
   - name: ai-airport
     type: http

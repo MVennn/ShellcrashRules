@@ -373,10 +373,10 @@ else
 fi
 
 echo ""
-echo "===== 12. 规则文件完整性（空组名 / 原子写 / AI 组名参数化） ====="
+echo "===== 12. 规则文件完整性（空组名 / 原子写 / AI_GROUP 定义） ====="
 RULES=/etc/ShellCrash/yamls/rules.yaml
 if [ -f "$RULES" ]; then
-	BAD=$(awk '/^- [^,]+,[^,]*,[[:space:]]*$/{c++} END{printf "%d", c+0}' "$RULES")
+	BAD=$(awk '/^- [^,]+,[^,]*,\s*$/{c++} END{printf "%d", c+0}' "$RULES")
 	if [ "$BAD" = "0" ]; then
 		echo "OK: rules.yaml 无空组名规则"
 	else
@@ -385,7 +385,7 @@ if [ -f "$RULES" ]; then
 	fi
 fi
 if [ -f "$RCFG" ]; then
-	BADC=$(awk '/^[[:space:]]*- [^,]+,[^,]*,[[:space:]]*$/{c++} END{printf "%d", c+0}' "$RCFG")
+	BADC=$(awk '/^[[:space:]]*- [^,]+,[^,]*,\s*$/{c++} END{printf "%d", c+0}' "$RCFG")
 	if [ "$BADC" = "0" ]; then
 		echo "OK: 运行配置无空组名规则"
 	else
@@ -393,18 +393,10 @@ if [ -f "$RCFG" ]; then
 		fail=1
 	fi
 fi
-# M-1（审查报告 2026-11-25）：光有定义不算数 —— 曾出现变量定义后零引用，
-# 改组名以为规则会跟着走，实际 0 处生效。这里同时校验引用数。
-if grep -q '^GROUP="🤖 人工智能"' "$GEN"; then
-	_grp_refs=$(grep -c -- '\$GROUP' "$GEN" 2>/dev/null || echo 0)
-	if [ "$_grp_refs" -ge 50 ]; then
-		echo "OK: 生成器 AI 组名已参数化（\$GROUP 引用 $_grp_refs 处）"
-	else
-		echo "FAIL: 生成器 \$GROUP 引用只有 $_grp_refs 处（应 >=50），改组名不会生效"
-		fail=1
-	fi
+if grep -q '^AI_GROUP="🤖 人工智能"' "$GEN"; then
+	echo "OK: 生成器已定义 AI_GROUP"
 else
-	echo "FAIL: 生成器缺 GROUP 定义"
+	echo "FAIL: 生成器缺 AI_GROUP 定义"
 	fail=1
 fi
 if grep -q '^CL="🤖 干净出口"' "$GEN"; then

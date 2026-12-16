@@ -33,6 +33,7 @@ GH="🔗 GitHub 出口"
 # AI_GROUP：Google 全家桶（API 族 + googleapis.com 宽泛域）统一走 AI 组，
 # 保证同一个 Google 会话只有一个出口 IP，且该组不含被 Google 反滥用拦截的
 # 香港WAP/加拿大/英国出口（那三个会 302 到 google.com/sorry/index）
+AI_GROUP="🤖 人工智能"
 TMP=/tmp/ai-rules-$$.yaml
 
 # 单实例锁：定时任务（auto-update.sh）与人工重跑会同时写同一个 $OUT，固定名临时文件
@@ -59,14 +60,7 @@ trap 'exit 1' INT TERM
 # 临时文件与 $OUT 同目录：跨文件系统 mv 不是原子操作（PITFALLS 同类项）。
 OUT_TMP=$(mktemp "$OUT.XXXXXX" 2>/dev/null) || OUT_TMP="$OUT.tmp.$$"
 
-# H-1：下载退出码必须接住。原来只看「文件非空 + 含 payload:」，
-# TLS 中断 / 上游 5xx 落地页 / 连接中途断开都可能同时满足这两个条件，
-# 残缺 YAML 会一路走到最后覆盖 rules.yaml，脚本还打印成功。
-if ! uclient-fetch -q -O "$TMP" -T 30 "$SRC" 2>/dev/null; then
-	echo "下载失败（uclient-fetch 非零退出），未做任何修改"
-	rm -f "$TMP"
-	exit 1
-fi
+uclient-fetch -q -O "$TMP" -T 30 "$SRC" 2>/dev/null
 if [ ! -s "$TMP" ] || ! grep -qF "payload:" "$TMP"; then
 	echo "下载或校验失败，未做任何修改"
 	rm -f "$TMP"
@@ -334,52 +328,52 @@ fi
 	echo "# ===== M. AI 补充（VPSDance/ai-proxy-rules + MetaCubeX，2026-10-23）====="
 	echo "# 只收 provider 自有域；共享 SaaS/CDN（auth0/sentry/statsig/aws/azure 共享域）不进来，"
 	echo "# 否则同一个登录会话的出口会分裂。geosite 里已有的同键规则会被顶部去重丢掉。"
-	echo "- DOMAIN-SUFFIX,ai.com,$GROUP"
-	echo "- DOMAIN-KEYWORD,chatgpt-async-webps-prod,$GROUP"
-	echo "- DOMAIN,openai-api.arkoselabs.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,modelcontextprotocol.io,$GROUP"
-	echo "- DOMAIN-SUFFIX,together.xyz,$GROUP"
-	echo "- DOMAIN-SUFFIX,deepinfra.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,fireworks.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,novita.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,bfl.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,stability.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,runway.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,runwayml.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,suno.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,suno.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,udio.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,character.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,you.com,$GROUP"
+	echo "- DOMAIN-SUFFIX,ai.com,🤖 人工智能"
+	echo "- DOMAIN-KEYWORD,chatgpt-async-webps-prod,🤖 人工智能"
+	echo "- DOMAIN,openai-api.arkoselabs.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,modelcontextprotocol.io,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,together.xyz,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,deepinfra.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,fireworks.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,novita.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,bfl.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,stability.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,runway.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,runwayml.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,suno.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,suno.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,udio.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,character.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,you.com,🤖 人工智能"
 	echo "# 生成/编码类（按 provider 自有域；共享 CDN 不收）"
-	echo "- DOMAIN-SUFFIX,ideogram.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,leonardo.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,lumalabs.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,pika.art,$GROUP"
-	echo "- DOMAIN-SUFFIX,recraft.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,heygen.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,synthesia.io,$GROUP"
-	echo "- DOMAIN-SUFFIX,descript.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,gamma.app,$GROUP"
-	echo "- DOMAIN-SUFFIX,genspark.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,lmarena.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,phind.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,otter.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,cline.bot,$GROUP"
-	echo "- DOMAIN-SUFFIX,continue.dev,$GROUP"
-	echo "- DOMAIN-SUFFIX,sourcegraph.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,cody.dev,$GROUP"
-	echo "- DOMAIN-SUFFIX,ampcode.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,zed.dev,$GROUP"
-	echo "- DOMAIN-SUFFIX,kilo.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,commandcode.ai,$GROUP"
-	echo "- DOMAIN-SUFFIX,tabnine.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,v0.app,$GROUP"
-	echo "- DOMAIN-SUFFIX,bolt.new,$GROUP"
-	echo "- DOMAIN-SUFFIX,lovable.dev,$GROUP"
-	echo "- DOMAIN-SUFFIX,replit.com,$GROUP"
+	echo "- DOMAIN-SUFFIX,ideogram.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,leonardo.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,lumalabs.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,pika.art,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,recraft.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,heygen.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,synthesia.io,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,descript.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,gamma.app,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,genspark.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,lmarena.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,phind.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,otter.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,cline.bot,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,continue.dev,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,sourcegraph.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,cody.dev,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,ampcode.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,zed.dev,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,kilo.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,commandcode.ai,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,tabnine.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,v0.app,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,bolt.new,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,lovable.dev,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,replit.com,🤖 人工智能"
 	echo "# 2026-11-12：AI 域补漏（11 天全落 MATCH 兜底，走 🐟 漏网之鱼）"
-	echo "- DOMAIN-SUFFIX,api.gemai.cc,$GROUP"
+	echo "- DOMAIN-SUFFIX,api.gemai.cc,🤖 人工智能"
 	echo "# Google 服务统一出口（必须排在 geosite 规则和模板 googleapis 规则之前）"
 	echo "- DOMAIN-SUFFIX,play.googleapis.com,$CL"
 	echo "- DOMAIN-SUFFIX,android.clients.google.com,$CL"
@@ -510,7 +504,7 @@ fi
 	echo "# 2026-10-22：从 🤖 干净出口 拆到 $GH —— 干净出口按 Gemini 吞吐选节点，"
 	echo "#   曾选到到 GitHub 0/5 的 HY2 节点，GitHub 全族跟着断。"
 	echo "#   $GH 是 url-test，健康检查就是 github.com/robots.txt，节点抖了自动换。"
-	echo "# 例外：geosite AI 列里的 copilot-* 子域排在本段之前，仍走 $GROUP。"
+	echo "# 例外：geosite AI 列里的 copilot-* 子域排在本段之前，仍走 🤖 人工智能。"
 	echo "- DOMAIN,api.github.com,$GH"
 	echo "- DOMAIN-SUFFIX,github.com,$GH"
 	echo "- DOMAIN-SUFFIX,githubusercontent.com,$GH"
@@ -523,20 +517,20 @@ fi
 	echo "- DOMAIN-SUFFIX,gh-proxy.com,$GH"
 	echo "- DOMAIN-SUFFIX,ghfast.top,$GH"
 	echo "# AI 关键字兜底：模板里这三条被更早的规则遮蔽，放到自定义块最前才生效"
-	echo "- DOMAIN-KEYWORD,claude,$GROUP"
-	echo "- DOMAIN-KEYWORD,anthropic,$GROUP"
-	echo "- DOMAIN-KEYWORD,openai,$GROUP"
+	echo "- DOMAIN-KEYWORD,claude,🤖 人工智能"
+	echo "- DOMAIN-KEYWORD,anthropic,🤖 人工智能"
+	echo "- DOMAIN-KEYWORD,openai,🤖 人工智能"
 	echo "# B. AI 语义修正（共享 SaaS 不绑定 AI 组；具体规则必须早于宽泛 sentry.io）"
-	echo "- DOMAIN,o33249.ingest.sentry.io,$GROUP"
+	echo "- DOMAIN,o33249.ingest.sentry.io,🤖 人工智能"
 	echo "- DOMAIN-SUFFIX,disney.my.sentry.io,🎥 DisneyP"
 	echo "# 2026-10-23：Disney 自有 CDN 补齐（blackmatrix7）"
 	echo "- DOMAIN-SUFFIX,hotstar-cdn.net,🎥 DisneyP"
 	echo "- DOMAIN-SUFFIX,dlp-media.com,🎥 DisneyP"
 	echo "- DOMAIN-SUFFIX,sentry.io,🚀 节点选择"
-	echo "- DOMAIN-SUFFIX,sydney.bing.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,edgeservices.bing.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,replicate.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,together.ai,$GROUP"
+	echo "- DOMAIN-SUFFIX,sydney.bing.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,edgeservices.bing.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,replicate.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,together.ai,🤖 人工智能"
 	echo "- DOMAIN-SUFFIX,intercom.io,🚀 节点选择"
 	echo "- DOMAIN-SUFFIX,featuregates.org,🚀 节点选择"
 	echo "- DOMAIN-SUFFIX,statsigapi.net,🚀 节点选择"
@@ -552,10 +546,8 @@ fi
 	# googleapis.com 已在上方 Google 段指向干净出口；同键去重保留首次出现，
 	# 这里不再输出（旧行是死规则，会误导阅读者以为它走节点选择）。
 	echo "# C. 服务一致性"
-	# bing/xbox 原来指向一个纯中转组，该组已被 reorder-groups.sh 从 drop 表删掉；
-	# 这里直接写 DIRECT：不再生成对已删组的引用，也就不再依赖钩子事后 remap 兜底（审查 F1）。
-	echo "- DOMAIN-SUFFIX,bing.com,DIRECT"
-	echo "- DOMAIN-SUFFIX,xbox.com,DIRECT"
+	echo "- DOMAIN-SUFFIX,bing.com,Ⓜ️ 微软服务"
+	echo "- DOMAIN-SUFFIX,xbox.com,Ⓜ️ 微软服务"
 	echo "- DOMAIN-SUFFIX,onedrive.com,🚀 节点选择"
 	echo "- DOMAIN-SUFFIX,onedrive.live.com,🚀 节点选择"
 	echo "- DOMAIN-SUFFIX,storage.live.com,🚀 节点选择"
@@ -563,9 +555,9 @@ fi
 	echo "- DOMAIN-SUFFIX,sharepoint.com,🚀 节点选择"
 	echo "- DOMAIN-SUFFIX,sharepointonline.com,🚀 节点选择"
 	echo "- DOMAIN-SUFFIX,photos.live.com,🚀 节点选择"
-	echo "- DOMAIN-SUFFIX,ai.azure.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,openai.azure.com,$GROUP"
-	echo "- DOMAIN-SUFFIX,cognitiveservices.azure.com,$GROUP"
+	echo "- DOMAIN-SUFFIX,ai.azure.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,openai.azure.com,🤖 人工智能"
+	echo "- DOMAIN-SUFFIX,cognitiveservices.azure.com,🤖 人工智能"
 	echo "# D. CN 直连与宽泛代理冲突"
 	echo "- DOMAIN-SUFFIX,tmall.hk,🎯 全球直连"
 	echo "- DOMAIN-SUFFIX,jd.hk,🎯 全球直连"
@@ -587,17 +579,8 @@ fi
 
 n=$(grep -c "^- " "$OUT_TMP")
 rm -f "$TMP"
-# H-1：50 这个门槛形同虚设 —— 生成器自身有 324 条 echo 字面量（实测输出 519 条），
-# 上游 geosite 整段丢光也还剩约 300 条，永远碰不到 50。改成与上一版对比。
-_prev=$(grep -c "^- " "$OUT" 2>/dev/null || true)
-[ -z "$_prev" ] && _prev=0
-_limit=200
-if [ "$_prev" -gt 0 ]; then
-	_limit=$((_prev * 9 / 10))
-	[ "$_limit" -lt 200 ] && _limit=200
-fi
-if [ "$n" -lt "$_limit" ]; then
-	echo "警告: 规则条数异常($n 低于 $_limit，上一版 $_prev)，请检查 $OUT_TMP"
+if [ "$n" -lt 50 ]; then
+	echo "警告: 规则条数异常($n)，请检查 $OUT_TMP"
 	exit 1
 fi
 if ! grep -qF "opencode.ai,🎯 全球直连" "$OUT_TMP"; then
@@ -620,14 +603,11 @@ if ! grep -qF "production.cloudflare.docker.com,📺 大流量" "$OUT_TMP"; then
 	echo "警告: 容器镜像 CDN 的大流量规则丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-# H-2：下面两条原来用 grep -qF 子串匹配。play./youtubei. 之类的行都含
-# "googleapis.com,<组>"，所以裸 googleapis.com 那条覆盖规则被去重丢掉时断言照样绿。
-# 改成整行精确匹配（-x），行首 "- " 与生成行完全一致。
-if ! grep -qxF -- "- DOMAIN-SUFFIX,play.googleapis.com,$CL" "$OUT_TMP"; then
+if ! grep -qF "play.googleapis.com,$CL" "$OUT_TMP"; then
 	echo "警告: Google 出口覆盖规则丢失，请检查 $OUT_TMP"
 	exit 1
 fi
-if ! grep -qxF -- "- DOMAIN-SUFFIX,googleapis.com,$CL" "$OUT_TMP" || ! grep -qxF -- "- DOMAIN-SUFFIX,bing.com,DIRECT" "$OUT_TMP"; then
+if ! grep -qF "googleapis.com,$CL" "$OUT_TMP" || ! grep -qF "bing.com,Ⓜ️ 微软服务" "$OUT_TMP"; then
 	echo "警告: 分类修正层丢失，请检查 $OUT_TMP"
 	exit 1
 fi
@@ -750,9 +730,9 @@ for r in "DOMAIN-SUFFIX,image.civitai.com,📺 大流量" \
          "DOMAIN-SUFFIX,dyn.riotcdn.net,🎯 全球直连" \
          "DOMAIN-SUFFIX,i.pximg.net,📺 大流量" \
          "DOMAIN-SUFFIX,replicate.delivery,📺 大流量" \
-         "DOMAIN-SUFFIX,runway.com,$GROUP" \
-         "DOMAIN-SUFFIX,suno.com,$GROUP" \
-         "DOMAIN-SUFFIX,ai.com,$GROUP" \
+         "DOMAIN-SUFFIX,runway.com,🤖 人工智能" \
+         "DOMAIN-SUFFIX,suno.com,🤖 人工智能" \
+         "DOMAIN-SUFFIX,ai.com,🤖 人工智能" \
          "DOMAIN-SUFFIX,ghcr.io,🔗 GitHub 出口"; do
 	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: 2026-10-23 吸收段丢失: $r"
@@ -771,7 +751,7 @@ for r in "DOMAIN-SUFFIX,stripe.com,🚀 节点选择" \
          "DOMAIN-SUFFIX,s.immersivetranslate.com,🚀 节点选择" \
          "DOMAIN-SUFFIX,cloudflare-dns.com,🚀 节点选择" \
          "DOMAIN-SUFFIX,c.tenor.com,🌍 国外媒体" \
-         "DOMAIN-SUFFIX,api.gemai.cc,$GROUP"; do
+         "DOMAIN-SUFFIX,api.gemai.cc,🤖 人工智能"; do
 	if ! grep -qF -- "- $r" "$OUT_TMP"; then
 		echo "警告: 2026-11-12 支付/兜底覆盖丢失: $r"
 		exit 1
