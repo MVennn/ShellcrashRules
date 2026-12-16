@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import sys
 from urllib.parse import parse_qs, unquote, urlparse
 
 
@@ -17,9 +18,58 @@ def _b64(text: str) -> str:
     return base64.b64decode(compact, validate=False).decode("utf-8", errors="replace")
 
 
+class UnsupportedTransport(ValueError):
+    """transport 未支持（xhttp / splithttp / kcp…）。
+
+    单独立类是为了在 parse_uri 里与「链接本身坏了」分开计数：前者随上游协议
+    演进而出现，节点本身没坏，日志里必须能看出本次有多少条因此被跳过（L17）。
+    """
+
+
+# 跳过计数：parse_subscription 每次解析前清零，供日志与调用方取用。
+_STATS: dict[str, int] = {"unsupported": 0, "invalid": 0}
+_UNSUPPORTED: dict[str, int] = {}
+
+
+def reset_stats() -> None:
+    """清零跳过计数。"""
+    for key in _STATS:
+        _STATS[key] = 0
+    _UNSUPPORTED.clear()
+
+
+def stats() -> dict:
+    """本次解析跳过的条数：unsupported=transport 不支持，invalid=链接解析失败。"""
+    return {
+        "unsupported": _STATS["unsupported"],
+        "invalid": _STATS["invalid"],
+        "transports": dict(_UNSUPPORTED),
+    }
+
+
+def stats_line() -> str:
+    """一行可读摘要；没有跳过时返回空串。"""
+    if not _STATS["unsupported"] and not _STATS["invalid"]:
+        return ""
+    detail = "、".join(f"{k}×{v}" for k, v in sorted(_UNSUPPORTED.items()))
+    suffix = f"（{detail}）" if detail else ""
+    return (
+        f"URI 跳过 {_STATS['unsupported'] + _STATS['invalid']} 条："
+        f"未支持 transport {_STATS['unsupported']} 条{suffix}，"
+        f"解析失败 {_STATS['invalid']} 条"
+    )
+
+
 def _q(params: dict, *keys: str, default: str = "") -> str:
+    # 非标准导出会把参数写成 ?Type=ws&Security=tls&SNI=a.com，而 parse_qs 保留原始
+    # 大小写；这里先建一张小写查找表再取值，键名大小写都不影响命中（L15）。
+    lookup: dict[str, list[str]] = {}
+    for key, values in params.items():
+        lowered = key.lower()
+        if values and lowered not in lookup:
+            lookup[lowered] = values
     for key in keys:
-        values = params.get(key)
+        values = lookup.get(key.lower())
         if values:
             return unquote(str(values[0]))
     return default
@@ -44,12 +94,25 @@ def parse_uri(line: str) -> dict | None:
     scheme = line.split("://", 1)[0].lower()
     try:
         if scheme == "vmess":
-            return _parse_vmess(line)
-        if scheme in ("vless", "trojan", "ss", "hysteria2", "hy2"):
-            return _parse_url(line, scheme)
-    except Exception:  # noqa: BLE001 - 单条坏节点直接跳过
+            node = _parse_vmess(line)
+        elif scheme in ("vless", "trojan", "ss", "hysteria2", "hy2"):
+            node = _parse_url(line, scheme)
+        else:
+            return None  # 不在本模块的协议面内（tuic / wireguard…），不计入失败
+    except UnsupportedTransport as exc:
+        # 不认识不等于坏节点：单独计数，日志里能看出上游新协议被跳过了多少条
+        net = str(exc)
+        _STATS["unsupported"] += 1
+        _UNSUPPORTED[net] = _UNSUPPORTED.get(net, 0) + 1
         return None
-    return None
+    except Exception:  # noqa: BLE001 - 单条坏节点直接跳过
+        _STATS["invalid"] += 1
+        return None
+    if node is None:
+        # 解析跑完但字段不合法（空 uuid / 端口越界 / reality 缺 pbk…）同样算失败：
+        # 只计异常会让这类节点照样无声消失，而日志写着「0 条解析失败」（L17）。
+        _STATS["invalid"] += 1
+    return node
 
 
 def _parse_vmess(line: str) -> dict | None:
@@ -105,7 +168,12 @@ def _parse_url(line: str, scheme: str) -> dict | None:
     if scheme == "ss":
         return _parse_ss(u, server, port, name)
 
+    # 两段式 user:pass@ 的语义按协议不同：
+    #   vless / trojan 的 userinfo 就是凭据本身（vless 里 username 即 uuid）；
+    #   hysteria2 的 user 只是用户名，口令在 password 段（L16）。
     password = unquote(u.username or "")
+    if scheme in ("hysteria2", "hy2") and u.password:
+        password = unquote(u.password)
     if scheme == "vless":
         if not password:
             return None
@@ -200,7 +268,8 @@ def _apply_transport(node: dict, params: dict, default_host: str) -> None:
                 opts["headers"] = {"Host": host}
             node["http-opts"] = opts
     else:
-        raise ValueError(f"unsupported transport {net}")
+        # xhttp / splithttp / kcp 等：跳过并计数，不当作坏节点（L17）
+        raise UnsupportedTransport(net)
 
 
 def _parse_ss(u, server: str, port: int, name: str) -> dict | None:
@@ -233,6 +302,7 @@ def _parse_ss(u, server: str, port: int, name: str) -> dict | None:
 
 def parse_subscription(text: str) -> list[dict]:
     """Clash YAML（proxies）或 Base64/明文 URI 列表。"""
+    reset_stats()
     stripped = text.lstrip()
     if stripped.startswith("proxies:") or "\nproxies:" in text[:2000]:
         import yaml
@@ -255,4 +325,9 @@ def parse_subscription(text: str) -> list[dict]:
         node = parse_uri(line)
         if node:
             nodes.append(node)
+    report = stats_line()
+    if report:
+        # stderr：每日任务的 cmd 把 2>&1 落到 task.log，evaluate.py 直接打在控制台，
+        # 两处都能看到「本次有多少条因为不支持而跳过」（L17）。
+        print(f"[uri_parse] {report}", file=sys.stderr)
     return nodes

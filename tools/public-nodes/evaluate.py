@@ -197,6 +197,12 @@ def main() -> int:
                         args.per_base,
                     )
                 )
+            except SystemExit as exc:  # noqa: BLE001 - 单个源失败不影响其它源
+                # screen.test_batches 恢复不了批次时会 raise SystemExit(2)：它是
+                # BaseException 的子类，只捕 Exception 会穿出这一层，把「失败但已收尾」
+                # 变成「整轮评测中断」（L19）。这里与普通异常分开记日志，便于区分。
+                screen.log(f"{name}: 批次中止 SystemExit({exc.code})，已收尾，继续下一个源")
+                summaries.append({"name": name, "error": f"SystemExit({exc.code})"})
             except Exception as exc:  # noqa: BLE001 - 单个源失败不影响其它源
                 screen.log(f"{name}: 失败 {exc}")
                 summaries.append({"name": name, "error": str(exc)})
