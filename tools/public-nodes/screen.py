@@ -19,7 +19,7 @@
 
 用法：
   python tools/public-nodes/screen.py --dry-run      # 只看会测哪些，不碰路由器
-  python tools/public-nodes/screen.py --full         # 首次全量扫（约 3-5 分钟）
+  python tools/public-nodes/screen.py --full         # 首次全量扫（每批一次快重启）
   python tools/public-nodes/screen.py                # 日常增量（默认最多 200 条）
   python tools/public-nodes/screen.py --max-keep 12 --batch-size 40
   python tools/public-nodes/screen.py --max-delay 600   # 只要低延迟节点

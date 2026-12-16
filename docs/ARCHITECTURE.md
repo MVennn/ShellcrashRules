@@ -224,7 +224,7 @@ config/starts/clash_modify.sh :: modify_yaml()   ← 合并链路入口（本仓
 | 守护 cron | `*/5 * * * *` | 路由器 crontab | 每 5 分钟自愈（补载三表、节点劣化复位、干净出口守护）—— 脚本在 `AX3000TOpenwrt` 仓 |
 | 大流量守卫 cron | `*/3 * * * *` | 路由器 crontab | 每 3 分钟判定一次（脚本用法注释的推荐值；空闲时每 2 小时实测一次吞吐）—— 脚本在 `OpenwrtOpsToolkit` 仓，组名来自 `/etc/openwrt-ops/device.conf` |
 | 自检 cron | `5 5 * * *` | 路由器 crontab | 每天跑 `daily-ai-check.sh`（17 段配置审计 + 留痕）—— 脚本在本仓 `config/` |
-| 公共节点筛选 | 每天 11:00（Windows 计划任务 `ShellcrashRules-PublicNodes`） | PC 侧，不部署到路由器 | `tools/public-nodes/screen.py` 拉取五源并写入设备 `yamls/proxies.yaml` 的 `# >>> PUBLIC-NODES` 块；巡检看 `Get-ScheduledTaskInfo` 与 `.work/public-nodes/screen.log` |
+| 公共节点筛选 | 每天 04:30（Windows 计划任务 `ShellcrashRules-PublicNodes`） | PC 侧，不部署到路由器 | `tools/public-nodes/screen.py` 拉取五源并写入设备 `yamls/proxies.yaml` 的 `# >>> PUBLIC-NODES` 块；巡检看 `Get-ScheduledTaskInfo` 与 `.work/public-nodes/screen.log` |
 | 自检段数 | 17 段（原 18 段，第 4 段模型测试已移除） | `config/ai-api-check.sh` | 订阅更新后必跑；退出码 0/1 |
 
 ### 4.1 组名与规则目标的约定

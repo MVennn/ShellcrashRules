@@ -137,7 +137,7 @@ PC 侧跑：每天拉取五个公开节点源 → 过滤去重 → 推到路由�
 ```bash
 python tools/public-nodes/screen.py --dry-run   # 只拉取 + 筛选，不碰路由器
 python tools/public-nodes/screen.py             # 日常增量：现有存活 + 新节点 + 冷却到期的死节点
-python tools/public-nodes/screen.py --full      # 全量扫描（约 3-5 分钟，会重启核心 3-4 次）
+python tools/public-nodes/screen.py --full      # 全量扫描（批数随候选数增长，每批一次快重启）
 ```
 
 | 参数 | 含义 | 默认 |
@@ -146,7 +146,7 @@ python tools/public-nodes/screen.py --full      # 全量扫描（约 3-5 分钟�
 | `--max-keep` | 最终最多保留多少条存活节点 | 16 |
 | `--max-delay` | 延迟超过多少毫秒不保留 | 800 |
 | `--max-per-type` / `--max-per-base` | 同一协议 / 同一 `/24`（或根域）最多保留几条 | 8 / 5 |
-| `--batch-size` | 每批加载多少条（路由器内存有限，别超过 60） | 50 |
+| `--batch-size` | 每批加载多少条（路由器内存有限；默认 50，每日任务 `run-daily.cmd` 固定 200，2026-12-16 实测单批 128 条无 OOM） | 50 |
 | `--settle` | 重启后等健康检查的秒数 | 25 |
 
 多源对比（同一批大小、同一台路由器实测，测完自动恢复现有兜底节点）：
@@ -166,7 +166,7 @@ python tools/public-nodes/evaluate.py --only ermaozi-reachable,ermaozi-all --sam
 
 **产物**：路由器 `/etc/ShellCrash/yamls/proxies.yaml` 里的 `# >>> PUBLIC-NODES` 标记块（写前备份为 `proxies.yaml.bak-public-screen-<时间戳>`，设备上只留最近 20 份）；PC 侧 `.work/public-nodes/` 下 `state.json`（节点指纹 → 存活/死亡、延迟、失败次数）、`screen.log`、`task.log`，全部在 `.gitignore` 内。
 
-**定时任务**：Windows 任务 `ShellcrashRules-PublicNodes` 每天 11:00 跑一次增量，动作是 `pythonw.exe tools\public-nodes\run-daily-hidden.pyw`，由它转调 `run-daily.cmd`（日志轮转、UTF-8、python 调用只在 `.cmd` 里维护），全程无控制台窗口。
+**定时任务**：Windows 任务 `ShellcrashRules-PublicNodes` 每天 04:30 跑一次增量，动作是 `pythonw.exe tools\public-nodes\run-daily-hidden.pyw`，由它转调 `run-daily.cmd`（日志轮转、UTF-8、python 调用只在 `.cmd` 里维护），全程无控制台窗口。
 
 - `run-daily.cmd` 保持纯 ASCII、不用多行 `if`：计划任务用 cmd.exe + 936 代码页跑，UTF-8 中文注释与多行 `if` 都会让脚本在 python 启动前夭折。
 - 判据：一轮跑完日志里应有 `本轮存活 X 条；最终保留 Y 条` 且 `Y > 0`；`Y = 0` 时脚本返回 1。

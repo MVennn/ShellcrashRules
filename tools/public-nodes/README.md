@@ -39,7 +39,7 @@
 # 只看会测哪些节点，不碰路由器
 python tools/public-nodes/screen.py --dry-run
 
-# 首次全量：把「未测过 + 现有存活」都扫一遍（约 3-5 分钟，会重启 3-4 次）
+# 首次全量：把「未测过 + 现有存活」都扫一遍（批数随候选数增长，每批一次快重启）
 # 注意：已判 dead 且还在 3 天冷却期内的节点仍会跳过。
 python tools/public-nodes/screen.py --full
 
