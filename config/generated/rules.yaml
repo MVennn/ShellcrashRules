@@ -658,8 +658,8 @@
 # 2026-11-12：GIF 图床补漏（11 天全落 MATCH 兜底）
 - DOMAIN-SUFFIX,c.tenor.com,🌍 国外媒体
 # C. 服务一致性
-- DOMAIN-SUFFIX,bing.com,Ⓜ️ 微软服务
-- DOMAIN-SUFFIX,xbox.com,Ⓜ️ 微软服务
+- DOMAIN-SUFFIX,bing.com,DIRECT
+- DOMAIN-SUFFIX,xbox.com,DIRECT
 - DOMAIN-SUFFIX,onedrive.com,🚀 节点选择
 - DOMAIN-SUFFIX,onedrive.live.com,🚀 节点选择
 - DOMAIN-SUFFIX,storage.live.com,🚀 节点选择

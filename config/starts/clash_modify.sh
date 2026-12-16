@@ -169,7 +169,7 @@ split_and_customize_yaml_parts() {
     sed -i "/#自定义代理/d" "$TMPDIR"/proxy-groups.yaml
     [ -n "$(grep -Ev '^#' "$CRASHDIR"/yamls/proxies.yaml 2>/dev/null)" ] && {
         space_proxy=$(cat "$TMPDIR"/proxies.yaml | grep -aE '^ *- ' | head -n 1 | grep -oE '^ *')                                                            #获取空格数
-        cat "$CRASHDIR"/yamls/proxies.yaml | sed "s/^ *- /${space_proxy}- /g" | sed "/^#/d" | sed "/^ *$/d" | sed 's/#.*/ #自定义代理/g' >>"$TMPDIR"/proxies.yaml #插入节点
+        cat "$CRASHDIR"/yamls/proxies.yaml | sed "s/^ *- /${space_proxy}- /g" | sed "/^#/d" | sed "/^ *$/d" | awk '{out="";q="";for(i=1;i<=length($0);i++){c=substr($0,i,1);if(c=="\""||c=="\047"){if(q=="")q=c;else if(q==c)q=""}if(c=="#"&&q==""){sub(/[ \t]+$/,"",out);break}out=out c}print out " #自定义代理"}' >>"$TMPDIR"/proxies.yaml #插入节点（引号感知截断，见审查 L9）
         oldIFS="$IFS"
         cat "$CRASHDIR"/yamls/proxies.yaml | sed "/^#/d" | while read line; do #将节点插入proxy-group
             proxy_name=$(echo $line | grep -Eo 'name: .+, ' | cut -d',' -f1 | sed 's/name: //g')
@@ -198,8 +198,8 @@ add_custom_inbounds_and_rules() {
     #节点绕过功能支持
     sed -i "/#节点绕过/d" "$TMPDIR"/rules.yaml
     [ "$proxies_bypass" = "ON" ] && {
-        cat "$TMPDIR"/proxies.yaml | sed '/^proxy-/,$d' | sed '/^rule-/,$d' | grep -v '^\s*#' | grep -oE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}' | awk '!a[$0]++' | sed 's/^/\ -\ IP-CIDR,/g' | sed 's|$|/32,DIRECT,no-resolve #节点绕过|g' >>"$TMPDIR"/proxies_bypass
-        cat "$TMPDIR"/proxies.yaml | sed '/^proxy-/,$d' | sed '/^rule-/,$d' | grep -v '^\s*#' | grep -vE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}' | grep -oE '[a-zA-Z0-9][-a-zA-Z0-9]{0,62}(\.[a-zA-Z0-9][-a-zA-Z0-9]{0,62})+\.?' | awk '!a[$0]++' | sed 's/^/\ -\ DOMAIN,/g' | sed 's/$/,DIRECT #节点绕过/g' >>"$TMPDIR"/proxies_bypass
+        cat "$TMPDIR"/proxies.yaml | sed '/^proxy-/,$d' | sed '/^rule-/,$d' | grep -v '^[[:space:]]*#' | grep -oE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}' | awk '!a[$0]++' | sed 's/^/\ -\ IP-CIDR,/g' | sed 's|$|/32,DIRECT,no-resolve #节点绕过|g' >>"$TMPDIR"/proxies_bypass
+        cat "$TMPDIR"/proxies.yaml | sed '/^proxy-/,$d' | sed '/^rule-/,$d' | grep -v '^[[:space:]]*#' | grep -vE '[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}' | grep -oE '[a-zA-Z0-9][-a-zA-Z0-9]{0,62}(\.[a-zA-Z0-9][-a-zA-Z0-9]{0,62})+\.?' | awk '!a[$0]++' | sed 's/^/\ -\ DOMAIN,/g' | sed 's/$/,DIRECT #节点绕过/g' >>"$TMPDIR"/proxies_bypass
         cat "$TMPDIR"/rules.yaml >>"$TMPDIR"/proxies_bypass
         mv -f "$TMPDIR"/proxies_bypass "$TMPDIR"/rules.yaml
     }
@@ -255,8 +255,17 @@ test_yaml() {
         sed -i "/#自定义策略组开始/,/#自定义策略组结束/d" "$TMPDIR"/proxy-groups.yaml
         mv -f "$TMPDIR"/set_bak.yaml "$TMPDIR"/set.yaml >/dev/null 2>&1
         #合并基础配置文件
-        cut -c 1- "$TMPDIR"/set.yaml $yaml_dns $yaml_add >"$TMPDIR"/config.yaml
+        #回退路径的字段集合与顺序必须与正常路径一致：user.yaml 是 listeners（7896 口）
+        #与 profile.store-selected 的唯一来源，漏掉它等于把监听口和节点选择记忆一起丢掉；
+        #hosts/others 两段同理（审查 V2）
+        cut -c 1- "$TMPDIR"/set.yaml $yaml_dns $yaml_hosts $yaml_user $yaml_others $yaml_add >"$TMPDIR"/config.yaml
         sed -i "/#自定义/d" "$TMPDIR"/config.yaml
+        #回退产物同样要过一遍校验，坏配置不能静默拿去启动（审查 L11）
+        if ! "$TMPDIR"/CrashCore -t -d "$BINDIR" -f "$TMPDIR"/config.yaml >/dev/null; then
+            logger "$("$TMPDIR"/CrashCore -t -d "$BINDIR" -f "$TMPDIR"/config.yaml | grep -Eo 'error.*=.*')" 31
+            logger "基础配置文件校验同样失败！已停止启动，请检查 set/user 配置文件！" 31
+            exit 1
+        fi
     fi
 }
 
@@ -275,7 +284,18 @@ finalize_clash_yaml() {
 run_hook() {
     _rh_hook=$1
     shift
-    [ -x "$_rh_hook" ] || return 0
+    if [ ! -x "$_rh_hook" ]; then
+        # 文件在但没有执行位 = 部署时漏了 chmod +x。以前静默 return 0，
+        # 结果是「按文档部署完，钩子全部不生效且没有任何提示」（F3）。
+        if [ -f "$_rh_hook" ]; then
+            if type logger >/dev/null 2>&1; then
+                logger "警告：钩子 $(basename "$_rh_hook") 存在但没有执行位，已跳过（部署后需 chmod +x）" 33
+            else
+                echo "WARN: hook $(basename "$_rh_hook") 缺执行位，已跳过: $_rh_hook" >&2
+            fi
+        fi
+        return 0
+    fi
     "$_rh_hook" "$@"
     _rh_rc=$?
     if [ "$_rh_rc" -ne 0 ]; then

@@ -35,8 +35,8 @@ ntp7.*.com
 time1.cloud.tencent.com
 #放行网易云音乐
 music.163.com
-*.music.163.com
-*.126.net
++.music.163.com
++.126.net
 #百度音乐
 musicapi.taihe.com
 music.taihe.com
@@ -127,8 +127,8 @@ ff.dorado.sdo.com
 +.media.dssott.com
 #shark007 Codecs
 shark007.net
-#Mijia
-Mijia Cloud
+#Mijia（原行的 "Mijia Cloud" 是备注不是域名，永不可能匹配，已移除；
+#需要放行时按 +.域名 形式补真实域名）
 #Xiaomi
 +.market.xiaomi.com
 #招商银行
