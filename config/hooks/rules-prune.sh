@@ -117,7 +117,16 @@ if [ "$DEL" -eq 0 ]; then
   exit 0
 fi
 
-cp -f "$CFG" "${CFG}.bak-prune-$(date +%Y%m%d-%H%M%S)"
+BAK="${CFG}.bak-prune-$(date +%Y%m%d-%H%M%S)"
+cp -f "$CFG" "$BAK"
+# 备份只留最近 KEEP 份：$CFG 在 /tmp/ShellCrash（48MiB tmpfs），每次生成都会
+# 多留一份约 250KB 的整份配置；不清会把 /tmp 写满 → ENOSPC → 配置生成失败
+# 退回基础配置（2026-12-31 实测堆到 178 份 / 44MB，占满 99%）。
+KEEP="${RPRUNE_KEEP:-3}"
+case "$KEEP" in ''|*[!0-9]*|0) KEEP=3 ;; esac
+ls -1t "${CFG}".bak-prune-* 2>/dev/null | tail -n +$((KEEP + 1)) | while IFS= read -r old; do
+  [ "$old" = "$BAK" ] || rm -f "$old"
+done
 : > "$LOG"
 run_awk emit > "$TMP"
 # 输出行数必须等于 原文行数 - 删除条数

@@ -31,7 +31,8 @@ sh /etc/ShellCrash/rules-prune.sh /tmp/ShellCrash/config.yaml           # 就地
 ```
 
 - 写入前要求：解析到的规则数 > 0；删除比例不超过 `RPRUNE_MAX_PCT`（默认 30%，超限视为解析错误直接退出）；输出行数必须等于原文行数减删除数（允许 1 行偏差，原文末行无换行）。
-- 自动备份到 `<config>.bak-prune-<时间戳>`，删除明细覆盖写入脚本同目录 `rules-pruned.log`（每行带时间、规则原文、判据）。
+- 自动备份到 `<config>.bak-prune-<时间戳>`，**只保留最近 `RPRUNE_KEEP` 份（默认 3）**：`$CFG` 在 `/tmp/ShellCrash`（48MiB tmpfs），不清会把 `/tmp` 写满 → ENOSPC → 配置生成失败退回基础配置（2026-12-31 实测堆到 178 份 / 44MB、占满 99%）；
+- 删除明细覆盖写入脚本同目录 `rules-pruned.log`（每行带时间、规则原文、判据）。
 - 幂等：对已裁剪文件再跑一次得到 `would-remove=0`。
 
 ## 接入位置
@@ -55,9 +56,9 @@ test_yaml
 - 热重载：`PUT /configs {"path":"/etc/ShellCrash/config.yaml"}` 返回 204，`GET /rules` 报 3943 条，端到端 6 个站点探活正常。
 - 回滚：`cp /tmp/ShellCrash/config.yaml.bak-prune-<时间戳> /tmp/ShellCrash/config.yaml` 后同样 PUT 一次。
 
-## 已知分叉
+## 已知分叉（2026-12-31 已合并）
 
-设备上 `starts/clash_modify.sh` 与仓库同名文件不一致：设备版多一条 `rootfix-autopool.sh` 调用，仓库版有多项解析修正。本次只在设备版插入一行、在仓库版插入一行，没有互相覆盖。合并分叉前先按 `docs/DEPLOY.md` 的部署流程做一次全量 diff。
+原先设备版 `starts/clash_modify.sh` 多一条 `rootfix-autopool.sh` 调用、仓库版没有。2026-12-31 按 `docs/DEPLOY.md` 全量 diff 后合并：仓库版补回 `rootfix-autopool.sh`（脚本同时收进 `config/hooks/rootfix-autopool.sh`），仓库/设备/local-patches 三份哈希一致。
 
 ## 未做
 

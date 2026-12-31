@@ -9,6 +9,28 @@
 
 ---
 
+## [0.7.1] — 2026-12-31
+
+### rules-prune.sh 备份按最近 3 份轮转，不再写满 /tmp（2026-12-31）
+
+- 改 `config/hooks/rules-prune.sh`：每次裁剪都 `cp -f "$CFG" "${CFG}.bak-prune-<时间戳>"` 到 `/tmp/ShellCrash`（48MiB tmpfs）且从不清理，2026-12-31 实测堆积到 178 份 / 约 44MB、占满 99%，`No space left on device` 让公共节点筛选与配置生成一起失败。现在备份后按 `ls -1t` 只保留最近 `RPRUNE_KEEP`（默认 3，非法值回退 3）份。
+- 验证：路由器上连续 5 轮「造重复规则 → 运行脚本」后只剩 3 份备份且配置裁剪正确；`sh -n` 通过；部署后哈希与仓库一致。实跑 hotupdate 后备份数保持 3、`/tmp` 占用 9%。
+
+### 拒绝被截断的订阅配置（2026-12-31）
+
+- 新增本地补丁 `config/starts/clash_config_check.sh`（上游副本 + 完整性检查）：`check_config` 开头要求下载件有 `rules:` 段且最后一行非空内容为 `- MATCH,` 收尾，否则记日志、删临时文件并 `exit 1`。根因：订阅经公共转换器下载 740KB 约需 33s（~22KB/s），中途断流时 curl 仍打印 `http_code=200`，`webget` 据此当成功；12-31 14:17 那次断在 4981 行，前半 proxies 完好能过节点检查，写进 `yamls/config.yaml` 后 mihomo 校验失败回退基础配置。
+- 接入恢复链：`/etc/ShellCrash/local-patches/clash_config_check.sh` 放同款，`config/post-sc-update.sh` 增加 `restore_file clash_config_check.sh '疑似下载被截断'` 与 `sh -n`；`docs/DEPLOY.md` 映射表与执行位清单同步。
+- 验证：完整件通过、截断件被拒并删除临时文件；`sh -n` 通过；实跑 `task.sh hotupdate` 成功（「已成功获取配置文件」→ 全部钩子 → 运行配置 `CrashCore -t` 通过、`GET /rules` 3971 条、核心存活）。
+
+### 合并 clash_modify 分叉并同步设备侧漂移（2026-12-31）
+
+- `config/starts/clash_modify.sh` 补回 `rootfix-autopool.sh` 调用（此前设备版独有、仓库版缺这一行；按 `docs/DEPLOY.md` 全量 diff 后合并），仓库 / 设备 / `local-patches` 三份哈希一致。
+- 新增 `config/hooks/rootfix-autopool.sh`（设备侧 `ROOTFIX_AUTOPOOL_V5` 收编入库：组探活 url http→https、tolerance→200、自动选择池 keep-all）。
+- `local-patches/fw_nftables.sh` 同步为含空名单判断的版本（旧副本缺 2026-11-25 的 P2-1 修复）；设备 `/etc/ShellCrash/configs/fake_ip_filter` 补齐顶部注释行。
+- `config/generated/rules.yaml` 更新为设备 2026-12-27 04:30 生成版（`check-rules.py` 11 项全过）。
+- 设备 `/etc/ShellCrash/yamls/proxy-groups.yaml` 与仓库 HEAD 对齐：旧版 `🎬 B站解锁` 硬编码带国旗节点名，机场 12-30 去掉前缀后配置生成一直失败、核心自 12-30 10:35 起以基础配置运行（规则为空）；换用仓库 filter 写法后恢复。
+- `docs/DEPLOY.md` 映射表补 `rules-prune.sh` / `rootfix-autopool.sh` / `clash_config_check.sh` 三行并更新「待补」；`docs/RULES-PRUNE.md` 补备份轮转与分叉合并记录。
+
 ## [0.7.0] — 2026-12-17
 
 ### 公共节点筛选快速重启：复用预检运行配置，重启空窗 30 秒→7–9 秒（2026-12-16）

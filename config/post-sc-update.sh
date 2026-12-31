@@ -5,6 +5,7 @@
 #   clash_modify.sh    -> rules-mid / rules-cnip / reorder-groups 钩子 + sniffer skip-domain + TLS override
 #   fw_nftables.sh     -> FCM 5228/DoQ 19302 走代理 + 剔除 203.208.32.0/19 + QUIC reject
 #   start_legacy_wd.sh -> mkdir -p /tmp/ShellCrash + 陈旧锁自愈 + pidof 存活短路
+#   clash_config_check.sh -> 下载完整性检查（拒绝被截断的订阅配置，2026-12-31）
 # 用法：sh /etc/ShellCrash/post-sc-update.sh
 
 CRASHDIR=/etc/ShellCrash
@@ -35,9 +36,11 @@ section "1. 恢复 starts/ 本地补丁"
 restore_file clash_modify.sh 'rules-mid.sh'
 restore_file fw_nftables.sh 'QUIC_BLOCK_MARKER'
 restore_file start_legacy_wd.sh 'mkdir -p /tmp/ShellCrash'
+restore_file clash_config_check.sh '疑似下载被截断'
 sh -n "$CRASHDIR/starts/clash_modify.sh" && log "clash_modify.sh 语法 OK" || log "!! clash_modify.sh 语法错误"
 sh -n "$CRASHDIR/starts/fw_nftables.sh" && log "fw_nftables.sh 语法 OK" || log "!! fw_nftables.sh 语法错误"
 sh -n "$CRASHDIR/starts/start_legacy_wd.sh" && log "start_legacy_wd.sh 语法 OK" || log "!! start_legacy_wd.sh 语法错误"
+sh -n "$CRASHDIR/starts/clash_config_check.sh" && log "clash_config_check.sh 语法 OK" || log "!! clash_config_check.sh 语法错误"
 
 section "2. 补回 cron 生命线"
 if ! grep -qF 'start_legacy_wd.sh' /etc/crontabs/root 2>/dev/null; then

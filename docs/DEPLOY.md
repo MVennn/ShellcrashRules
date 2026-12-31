@@ -48,12 +48,15 @@ ShellcrashRules/
 | `config/fakeip/fake_ip_filter.list` | `/etc/ShellCrash/configs/fake_ip_filter.list` | 同上 | 同上 |
 | `config/hooks/reorder-groups.sh` | `/etc/ShellCrash/reorder-groups.sh` | 同上 | 删文件 → 去重/重排失效（**会退回重复 key 拒载的老坑**） |
 | `config/hooks/rules-porn.sh` | `/etc/ShellCrash/rules-porn.sh` | `starts/clash_modify.sh`（merger_yaml 之后） | 删文件 → 不注入 `porn` provider，`RULE-SET,porn` 失效（手写大站名单仍在，小站回落默认出口） |
+| `config/hooks/rules-prune.sh` | `/etc/ShellCrash/rules-prune.sh` | `starts/clash_modify.sh`（rootfix-autopool 之后、test_yaml 之前） | 删文件 → 规则不裁剪（功能不受影响，仅规则多 9%）；备份 `<config>.bak-prune-*` 在 `/tmp/ShellCrash` 只留最近 `RPRUNE_KEEP`（默认 3）份 |
+| `config/hooks/rootfix-autopool.sh` | `/etc/ShellCrash/rootfix-autopool.sh`（**同时**放 `/etc/ShellCrash/local-patches/`） | `starts/clash_modify.sh`（reorder-groups 之后、rules-prune 之前） | 删文件 → 组探活 url 不回 https、tolerance 不回 200、自动选择池收敛（`APPLIED keep-all` 不再生效） |
 | `config/archive/rules-dedup.sh` | **不部署（离线工具）** | 人工：在 PC 上对 scp 下来的 config.yaml 副本跑 | **禁止在路由器上跑** —— O(N²) 扫描会拖垮 CPU/内存（2026-10-22 实测断网） |
 | `config/starts/fw_nftables.sh` | `/etc/ShellCrash/starts/fw_nftables.sh` | ShellCrash 启动；`post-sc-update.sh` 恢复 | 从 `/etc/ShellCrash/local-patches/` 恢复；上游副本存为 `starts/*.upstream.*` |
 | `config/starts/start_legacy_wd.sh` | `/etc/ShellCrash/starts/start_legacy_wd.sh` | cron 每分钟 | 同上（local-patches 恢复） |
 | `config/starts/sub-sync.sh` | `/etc/ShellCrash/starts/sub-sync.sh`（**同时**放 `/etc/ShellCrash/local-patches/sub-sync.sh`） | `starts/clash_modify.sh` 生成配置前调用 | 删文件 → 回到转换器丢节点的老状态；回退用同目录 `.bak-<时间戳>`。写 `proxies.yaml` 用同目录 staging + `sync` + rename（跨文件系统 `mv` 非原子，2026-11-04 因此被硬复位清空过） |
 | `guardian/memgate.sh`（**不在本仓**，来自 AX3000TOpenwrt 仓 `guardian/`） | `/etc/ShellCrash/memgate.sh` | `config/starts/start_legacy_wd.sh` 拉起前调用（`$CRASHDIR/memgate.sh check`，内存不足则跳过本轮） | 删文件 → 回到 U13 前行为（无内存闸门）；脚本缺失时 fail-open 并告警一次 |
 | `config/starts/clash_modify.sh` | `/etc/ShellCrash/starts/clash_modify.sh` | ShellCrash 启动 / 订阅更新 | 本仓维护（与设备侧哈希一致） |
+| `config/starts/clash_config_check.sh` | `/etc/ShellCrash/starts/clash_config_check.sh`（**同时**放 `/etc/ShellCrash/local-patches/`） | `starts/core_config.sh` 的 `get_core_config`（source 后调 `check_config`） | 从 `local-patches/` 或同目录 `*.upstream.*` 恢复；删文件 → 不再校验下载完整性（2026-12-31 截断事故会复现） |
 | `config/post-sc-update.sh` | `/etc/ShellCrash/post-sc-update.sh` | 人工（ShellCrash 官方脚本更新后） | 删 `local-patches/` 即不再恢复 |
 | `config/ai-api-check.sh` | `/etc/ShellCrash/ai-api-check.sh` | 人工（订阅更新后必跑）+ `daily-ai-check.sh`（每日 05:05） | 只读为主；少数段带自动修复，删掉即不修 |
 | `config/daily-ai-check.sh` | `/etc/ShellCrash/daily-ai-check.sh` | cron `5 5 * * *` | 删 crontab 对应行；日志在 `/etc/ShellCrash/logs/`，保留最近 14 份 |
@@ -80,7 +83,8 @@ ShellcrashRules/
 cd /etc/ShellCrash
 chmod +x \
   starts/clash_modify.sh starts/sub-sync.sh starts/fw_nftables.sh starts/start_legacy_wd.sh \
-  rules-mid.sh rules-cnip.sh rules-porn.sh reorder-groups.sh \
+  starts/clash_config_check.sh rules-mid.sh rules-cnip.sh rules-porn.sh reorder-groups.sh \
+  rules-prune.sh rootfix-autopool.sh \
   ai-rules-update.sh auto-update.sh post-sc-update.sh \
   ai-api-check.sh daily-ai-check.sh health-snapshot.sh
 chmod +x /etc/quicguard-sync.sh
@@ -118,5 +122,10 @@ logread | grep 钩子
 
 ## 待补
 
-当前无待补。2026-10-22 已把设备侧 `rules-cnip.sh` 与 `fake_ip_filter` 同步回仓库；
+当前无待补。2026-12-31 已做一次全量哈希 diff 并按结论同步：设备侧 `starts/clash_modify.sh`
+（补回 `rootfix-autopool.sh` 调用）、`fake_ip_filter`（注释行）、`local-patches/fw_nftables.sh`
+（旧版缺空名单判断）与 `local-patches/clash_modify.sh`（旧版缺 rules-prune 调用）已对齐；
+规则快照 `config/generated/rules.yaml` 更新为设备 12-27 版本（`check-rules.py` 11 项全过）；
+`rootfix-autopool.sh` 与 `clash_config_check.sh` 补入本仓。
+2026-10-22 曾同步设备侧 `rules-cnip.sh` 与 `fake_ip_filter`；
 `config/starts/clash_modify.sh` / `fw_nftables.sh` / `start_legacy_wd.sh` 的哈希均与设备侧一致。
